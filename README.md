@@ -1,4 +1,5 @@
 # PocketR
+Vibes Coding
 
 PocketR adalah aplikasi pencatatan keuangan usaha berbasis Flutter. Aplikasi
 membantu mengelola penjualan, biaya, produk, HPP, stok, dan pembagian laba
@@ -9,8 +10,6 @@ dalam satu tempat. Data disimpan secara lokal di perangkat.
 
 ## Tautan
 
-- GitHub: <https://github.com/cuoraex/pocketr>
-- Profil Cuoraex: <https://github.com/cuoraex>
 - Donasi via Tako: <https://tako.id/Cuoraex>
 
 ## Fitur
