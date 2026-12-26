@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pocketr/app_localization.dart';
 
@@ -100,8 +100,8 @@ void main() {
       );
       expect(localizeAppText('Januari', languageCode: 'en'), 'January');
       expect(
-        localizeAppText('Tambah ongkos jahit', languageCode: 'en'),
-        'Add sewing cost',
+        localizeAppText('Tambah ongkos', languageCode: 'en'),
+        'Add production cost',
       );
       expect(
         localizeAppText('Nama bisnis', languageCode: 'en'),

@@ -7,27 +7,27 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pocketr/shopee_excel.dart';
 
 void main() {
-  test('prefers order creation time when choosing the sale date', () {
+  test('uses only order completion time as the sale date', () {
     expect(
       findShopeeOrderDateColumnIndex([
-        'Waktu Pesanan Selesai',
-        'Waktu Pembayaran Dilakukan',
         'Waktu Pesanan Dibuat',
+        'Waktu Pembayaran Dilakukan',
+        'Waktu Pesanan Selesai',
       ]),
       2,
     );
   });
 
-  test('falls back to payment time but not completion time', () {
+  test('does not fall back to order creation or payment time', () {
     expect(
       findShopeeOrderDateColumnIndex([
         'No. Pesanan',
         'Waktu Pembayaran Dilakukan',
-        'Waktu Pesanan Selesai',
+        'Waktu Pesanan Dibuat',
       ]),
-      1,
+      isNull,
     );
-    expect(findShopeeOrderDateColumnIndex(['Waktu Pesanan Selesai']), isNull);
+    expect(findShopeeOrderDateColumnIndex(['Waktu Pesanan Selesai']), 0);
     expect(findShopeeOrderDateColumnIndex(['No. Pesanan']), isNull);
   });
 

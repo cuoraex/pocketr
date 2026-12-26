@@ -213,15 +213,17 @@ List<ManualSaleImportRow> parseManualSalesWorkbook(List<int> bytes) {
       throw FormatException('Tanggal tidak valid pada baris $rowNumber.');
     }
     final platformInput = cell(row, 'platform').toLowerCase();
-    final platform = marketplaceNames.entries
-        .where(
-          (entry) =>
-              entry.key == platformInput ||
-              (entry.key == 'lainnya' && platformInput == 'other') ||
-              entry.value.toLowerCase() == platformInput,
-        )
-        .firstOrNull
-        ?.key;
+    final platform = platformInput == 'manual'
+        ? 'manual'
+        : marketplaceNames.entries
+              .where(
+                (entry) =>
+                    entry.key == platformInput ||
+                    (entry.key == 'lainnya' && platformInput == 'other') ||
+                    entry.value.toLowerCase() == platformInput,
+              )
+              .firstOrNull
+              ?.key;
     if (platform == null) {
       throw FormatException('Platform tidak valid pada baris $rowNumber.');
     }

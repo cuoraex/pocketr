@@ -9,10 +9,18 @@ import 'data.dart';
 import 'local_file_archive.dart';
 
 class SqliteBackupContents {
-  const SqliteBackupContents({required this.data, required this.files});
+  const SqliteBackupContents({
+    required this.data,
+    required this.files,
+    this.notesJson,
+  });
 
   final FinanceData data;
   final List<ArchivedFile> files;
+
+  /// Catatan (sticky notes) dalam bentuk JSON. Null jika berkas cadangan
+  /// dibuat oleh versi lama yang belum menyimpan catatan.
+  final String? notesJson;
 }
 
 class FinanceSqliteStore {
@@ -236,6 +244,7 @@ class FinanceSqliteStore {
     FinanceData data, {
     List<ArchivedFile> files = const [],
     required bool includeFiles,
+    String? notesJson,
   }) {
     final tempDirectory = Directory.systemTemp.createTempSync(
       'pocketr-sqlite-backup-',
@@ -247,6 +256,12 @@ class FinanceSqliteStore {
       _createSchema(database);
       _writeData(database, data, includeImages: includeFiles);
       if (includeFiles) _writeArchivedFiles(database, files);
+      if (notesJson != null && notesJson.trim().isNotEmpty) {
+        database.execute(
+          "INSERT OR REPLACE INTO metadata (key, value) VALUES ('notes', ?)",
+          [notesJson],
+        );
+      }
       database.execute(
         "INSERT OR REPLACE INTO metadata (key, value) VALUES ('format', 'pocketr-sqlite-backup')",
       );
@@ -280,9 +295,14 @@ class FinanceSqliteStore {
         if (data == null) {
           throw const FormatException('Data keuangan tidak ditemukan.');
         }
+        final notesRows = database.select(
+          "SELECT value FROM metadata WHERE key = 'notes'",
+        );
+        final notesValue = notesRows.isEmpty ? null : notesRows.single['value'];
         return SqliteBackupContents(
           data: data,
           files: _readArchivedFiles(database),
+          notesJson: notesValue is String ? notesValue : null,
         );
       } finally {
         database.close();
@@ -314,9 +334,17 @@ class FinanceSqliteStore {
         id TEXT NOT NULL,
         name TEXT NOT NULL,
         image TEXT NOT NULL,
-        has_stock INTEGER NOT NULL
+        has_stock INTEGER NOT NULL,
+        price INTEGER NOT NULL DEFAULT 0
       )
     ''');
+    // Database lama belum punya kolom harga jual produk: tambahkan otomatis.
+    final productColumns = database.select('PRAGMA table_info(products)');
+    if (!productColumns.any((column) => column['name'] == 'price')) {
+      database.execute(
+        'ALTER TABLE products ADD COLUMN price INTEGER NOT NULL DEFAULT 0',
+      );
+    }
     database.execute('''
       CREATE TABLE IF NOT EXISTS product_materials (
         product_id TEXT NOT NULL,
@@ -464,14 +492,15 @@ class FinanceSqliteStore {
       for (final product in data.products) {
         database.execute(
           '''
-          INSERT INTO products (id, name, image, has_stock)
-          VALUES (?, ?, ?, ?)
+          INSERT INTO products (id, name, image, has_stock, price)
+          VALUES (?, ?, ?, ?, ?)
           ''',
           [
             product.id,
             product.name,
             includeImages ? product.img : '',
             product.stock == null ? 0 : 1,
+            product.price.round(),
           ],
         );
         for (var index = 0; index < product.materials.length; index++) {
@@ -718,6 +747,7 @@ class FinanceSqliteStore {
         'id': productId,
         'name': row['name'],
         'img': row['image'],
+        'price': row.containsKey('price') ? row['price'] : 0,
         'materials': [
           for (final material in database.select(
             '''

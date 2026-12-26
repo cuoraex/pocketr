@@ -11,6 +11,7 @@ class HppImportRow {
     required this.qty,
     required this.unit,
     required this.price,
+    this.sellPrice,
   });
 
   final String productName;
@@ -19,6 +20,7 @@ class HppImportRow {
   final double qty;
   final String unit;
   final double price;
+  final double? sellPrice;
 }
 
 List<HppImportRow> parseHppWorkbook(List<int> bytes) {
@@ -54,6 +56,7 @@ List<HppImportRow> parseHppWorkbook(List<int> bytes) {
     'item': ['namabahanbakuongkos', 'namabahanbaku', 'namaongkos', 'itemname'],
     'qty': ['qty', 'jumlah', 'kuantitas'],
     'unit': ['satuan', 'unit'],
+    'sell': ['hargajual', 'hargajualrp', 'sellingprice', 'sellprice'],
     'price': [
       'harga',
       'hargasatuan',
@@ -168,18 +171,23 @@ List<HppImportRow> parseHppWorkbook(List<int> bytes) {
   };
 
   final rows = <HppImportRow>[];
+  var lastProductName = '';
   for (var index = headerIndex + 1; index < sheet.rows.length; index++) {
     final row = sheet.rows[index];
     if (row.every(
       (cell) => cell?.value == null || cell!.value.toString().trim().isEmpty,
     )) {
+      lastProductName = '';
       continue;
     }
     final rowNumber = index + 1;
-    final productName = cell(row, 'product');
+    var productName = cell(row, 'product');
+    // Nama produk boleh dikosongkan: otomatis ikut produk di baris atasnya.
+    if (productName.isEmpty) productName = lastProductName;
     if (productName.isEmpty) {
       throw FormatException('Nama produk wajib diisi pada baris $rowNumber.');
     }
+    lastProductName = productName;
     final itemName = cell(row, 'item');
     if (itemName.isEmpty) {
       throw FormatException(
@@ -204,6 +212,12 @@ List<HppImportRow> parseHppWorkbook(List<int> bytes) {
     if (price == null || !price.isFinite || price < 0) {
       throw FormatException('Harga tidak valid pada baris $rowNumber.');
     }
+    final sell = columns.containsKey('sell')
+        ? rowNumberValue(row, 'sell', rowNumber)
+        : null;
+    if (sell != null && (!sell.isFinite || sell < 0)) {
+      throw FormatException('Harga jual tidak valid pada baris $rowNumber.');
+    }
     rows.add(
       HppImportRow(
         productName: productName,
@@ -212,6 +226,7 @@ List<HppImportRow> parseHppWorkbook(List<int> bytes) {
         qty: qty,
         unit: unit,
         price: price,
+        sellPrice: sell,
       ),
     );
   }
@@ -228,5 +243,6 @@ String _hppColumnLabel(String key) => switch (key) {
   'qty' => 'Qty',
   'unit' => 'Satuan',
   'price' => 'Harga satuan',
+  'sell' => 'Harga jual',
   _ => key,
 };

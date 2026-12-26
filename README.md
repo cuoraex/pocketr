@@ -4,7 +4,7 @@ PocketR adalah aplikasi pencatatan keuangan usaha berbasis Flutter. Aplikasi
 membantu mengelola penjualan, biaya, produk, HPP, stok, dan pembagian laba
 dalam satu tempat. Data disimpan secara lokal di perangkat.
 
-[![Release v1.2](https://img.shields.io/badge/Release-v1.2-2ea44f?style=for-the-badge&logo=github)](https://github.com/cuoraex/pocketr/releases/tag/v1.2)
+[![App version v1.5.1](https://img.shields.io/badge/App-v1.5.1-2ea44f?style=for-the-badge&logo=github)](https://github.com/cuoraex/pocketr/releases)
 [![Downloads](https://img.shields.io/github/downloads/cuoraex/pocketr/total?style=for-the-badge&label=Downloads&cacheSeconds=300)](https://github.com/cuoraex/pocketr/releases/latest)
 
 ## Tautan
@@ -42,13 +42,19 @@ dalam satu tempat. Data disimpan secara lokal di perangkat.
 - Impor penjualan manual dari template Excel (`.xlsx`), termasuk kolom
   marketplace. Pilihan marketplace yang dikenali: Shopee, Tokopedia, Lazada,
   TikTok, dan Lainnya.
-- Impor pesanan Shopee dari file rincian pesanan selesai dan laporan saldo.
-  Impor langsung dari file marketplace lain belum tersedia karena format
-  ekspornya berbeda.
+- Impor pesanan Shopee dari file rincian pesanan selesai dan laporan saldo,
+  serta TikTok Shop dari daftar pesanan selesai dan laporan penghasilan.
+  Impor langsung marketplace lain belum tersedia karena format ekspornya
+  berbeda.
 - Impor data HPP dan unduh template HPP.
 - Ekspor data ke Excel (`.xlsx`) berdasarkan bulan yang dipilih, mencakup
   ringkasan, penjualan, pengeluaran, serta produk dan HPP. Data penjualan dan
   pengeluaran menyertakan marketplace terkait.
+
+### Produktivitas
+
+- Catatan tempel untuk menyimpan catatan singkat langsung di aplikasi.
+- Kalkulator mengambang untuk membantu perhitungan cepat.
 
 ## Detail layar
 
@@ -57,7 +63,8 @@ dalam satu tempat. Data disimpan secara lokal di perangkat.
   pembagian laba pemilik. Tersedia juga ringkasan tahunan.
 - **Penjualan** — menampilkan transaksi beserta tanggal, platform, pesanan,
   produk dan varian, kuantitas, uang diterima, dan HPP. Penjualan dapat dicari
-  dan difilter, serta diimpor dari template manual atau file Shopee.
+  dan difilter, serta diimpor dari template manual, file Shopee, atau TikTok
+  Shop.
 - **Pengeluaran** — mengelompokkan biaya operasional, iklan, gaji, THR, dan
   zakat. Rincian iklan dapat mencatat platform, produk terkait, dan PPN.
 - **Produk dan HPP** — menampilkan katalog produk, varian, bahan baku, ongkos,

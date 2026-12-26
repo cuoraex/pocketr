@@ -13,6 +13,7 @@ const categoryNames = <String, String>{
   'iklan': 'Iklan',
   'gaji': 'Gaji pegawai',
   'thr': 'THR Lebaran',
+  'retur': 'Retur',
 };
 
 var _lastGeneratedId = 0;
@@ -193,6 +194,7 @@ class Product {
     List<String>? sizes,
     List<String>? variants,
     this.img = '',
+    this.price = 0,
     this.stock,
   }) : id = id ?? makeId(),
        materials = materials ?? [],
@@ -208,6 +210,7 @@ class Product {
   List<String> variants;
   String img;
   StockData? stock;
+  double price;
 
   double get hpp => materials
       .fold<double>(0, (total, material) => total + material.subtotal)
@@ -226,6 +229,7 @@ class Product {
         .map((value) => '$value')
         .toList(),
     img: '${json['img'] ?? ''}',
+    price: _number(json['price']),
     stock: json['stock'] is Map
         ? StockData.fromJson(Map<String, dynamic>.from(json['stock'] as Map))
         : null,
@@ -239,6 +243,7 @@ class Product {
     if (sizes.isNotEmpty) 'sizes': sizes,
     if (variants.isNotEmpty) 'variants': variants,
     if (includeImage && img.isNotEmpty) 'img': img,
+    if (price > 0) 'price': price,
     if (stock != null) 'stock': stock!.toJson(),
   };
 }
@@ -826,7 +831,9 @@ class FinanceData {
         );
     final salary = categoryTotal('gaji');
     final thr = categoryTotal('thr');
-    final preTax = revenue - hpp - operations - ads - salary - thr - tax;
+    final retur = categoryTotal('retur');    
+    final preTax =
+        revenue - hpp - operations - ads - salary - thr - retur - tax;
     final zakat = (preTax > 0 ? preTax * zakatPct / 100 : 0).roundToDouble();
     return MonthSummary(
       revenue: revenue,
@@ -841,6 +848,7 @@ class FinanceData {
       preTax: preTax,
       zakat: zakat,
       net: preTax - zakat,
+      retur: retur,      
     );
   }
 }
@@ -859,6 +867,7 @@ class MonthSummary {
     required this.preTax,
     required this.zakat,
     required this.net,
+    this.retur = 0,
   });
 
   final double revenue;
@@ -873,6 +882,7 @@ class MonthSummary {
   final double preTax;
   final double zakat;
   final double net;
+  final double retur;
 
-  double get costs => operations + ads + ppn + salary + thr + zakat;
+  double get costs => operations + ads + ppn + salary + thr + retur + zakat;
 }

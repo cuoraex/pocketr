@@ -63,11 +63,13 @@ class ApplicationImage {
 }
 
 class LocalFileArchive {
-  LocalFileArchive() : _directory = null;
+  LocalFileArchive() : _directory = null, _isInMemory = false;
 
-  LocalFileArchive.withDirectory(Directory directory) : _directory = directory;
+  LocalFileArchive.withDirectory(Directory directory)
+    : _directory = directory,
+      _isInMemory = false;
 
-  LocalFileArchive.inMemory() : _directory = null {
+  LocalFileArchive.inMemory() : _directory = null, _isInMemory = true {
     final database = sqlite3.openInMemory();
     _createTables(database);
     _opening = Future.value(database);
@@ -76,6 +78,7 @@ class LocalFileArchive {
   static LocalFileArchive instance = LocalFileArchive();
 
   final Directory? _directory;
+  final bool _isInMemory;
   Future<Database>? _opening;
 
   Future<int> saveFile({
@@ -174,6 +177,13 @@ class LocalFileArchive {
           bytes: Uint8List.fromList(row['bytes'] as List<int>),
         ),
     ];
+  }
+
+  Future<String?> backupDatabasePath() async {
+    if (_isInMemory) return null;
+    await _open();
+    final directory = _directory ?? await getApplicationSupportDirectory();
+    return p.join(directory.path, 'pocketr_files.db');
   }
 
   Future<void> addRestoredFiles(List<ArchivedFile> files) async {

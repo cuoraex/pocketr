@@ -51,11 +51,8 @@ int? findShopeeOrderDateColumnIndex(List<String> headers) {
   final normalizedHeaders = headers
       .map((header) => header.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), ''))
       .toList();
-  for (final alias in ['waktupesanandibuat', 'waktupembayarandilakukan']) {
-    final index = normalizedHeaders.indexOf(alias);
-    if (index >= 0) return index;
-  }
-  return null;
+  final index = normalizedHeaders.indexOf('waktupesananselesai');
+  return index >= 0 ? index : null;
 }
 
 List<List<List<String>>> _decodeShopeeWorkbookRows(Uint8List bytes) {

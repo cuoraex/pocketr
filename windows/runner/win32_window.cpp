@@ -18,8 +18,9 @@ namespace {
 #ifndef DWMWA_WINDOW_CORNER_PREFERENCE
 #define DWMWA_WINDOW_CORNER_PREFERENCE 33
 #endif
-constexpr DWORD kDwmWindowCornerDoNotRound = 1;
-constexpr int kWindowCornerRadius = 40;
+// DWMWCP_ROUND: sudut dibulatkan langsung oleh Windows 11, jadi animasi
+// minimize/maximize/restore tidak berkedip kotak. (Windows 10 = sudut kotak.)
+constexpr DWORD kDwmWindowCornerRound = 2;
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
 /// Registry key for app theme preference.
@@ -59,46 +60,13 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
 
 void SetRoundedWindowCorners(HWND window) {
   DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE,
-                        &kDwmWindowCornerDoNotRound,
-                        sizeof(kDwmWindowCornerDoNotRound));
+                        &kDwmWindowCornerRound,
+                        sizeof(kDwmWindowCornerRound));
 }
 
+// Region bulat lama dihapus: DWM sekarang yang membulatkan sudut jendela.
 void UpdateWindowRegion(HWND window) {
-  if (IsZoomed(window)) {
-    SetWindowRgn(window, nullptr, TRUE);
-    return;
-  }
-
-  RECT bounds{};
-  if (!GetWindowRect(window, &bounds)) return;
-
-  const int width = bounds.right - bounds.left;
-  const int height = bounds.bottom - bounds.top;
-  if (width <= 0 || height <= 0) return;
-
-  const UINT dpi = FlutterDesktopGetDpiForMonitor(
-      MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST));
-  const int radius = Scale(kWindowCornerRadius, dpi / 96.0);
-  HRGN region =
-      CreateRoundRectRgn(0, 0, width, height, radius * 2, radius * 2);
-  if (region == nullptr) return;
-
-  HRGN current_region = CreateRectRgn(0, 0, 0, 0);
-  if (current_region != nullptr) {
-    const int current_region_type = GetWindowRgn(window, current_region);
-    const bool region_unchanged =
-        current_region_type != ERROR &&
-        EqualRgn(current_region, region) != FALSE;
-    DeleteObject(current_region);
-    if (region_unchanged) {
-      DeleteObject(region);
-      return;
-    }
-  }
-
-  if (SetWindowRgn(window, region, TRUE) == 0) {
-    DeleteObject(region);
-  }
+  SetWindowRgn(window, nullptr, TRUE);
 }
 
 }  // namespace
@@ -145,7 +113,9 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
-    window_class.hbrBackground = 0;
+    // Warna latar sama dengan latar aplikasi (#c8e0e8), supaya area yang belum
+    // digambar Flutter saat jendela berubah ukuran tidak terlihat putih/bolong.
+    window_class.hbrBackground = CreateSolidBrush(RGB(0xc8, 0xe0, 0xe8));
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
     RegisterClass(&window_class);
@@ -181,8 +151,11 @@ bool Win32Window::Create(const std::wstring& title,
   HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
-  const DWORD window_style =
-      WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+  // WS_CAPTION + WS_THICKFRAME membuat Windows (DWM) memainkan animasi bawaan
+  // saat minimize / maximize / restore. Bingkai aslinya tetap disembunyikan
+  // lewat WM_NCCALCSIZE di bawah, jadi tampilan jendela tidak berubah.
+  const DWORD window_style = WS_POPUP | WS_CAPTION | WS_THICKFRAME |
+                             WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
 
   HWND window = CreateWindow(
       window_class, title.c_str(), window_style,
@@ -231,11 +204,15 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_NCCALCSIZE:
+      // Seluruh jendela dipakai sebagai area konten (tanpa title bar/border).
+      if (wparam == TRUE) return 0;
+      break;
+
     case WM_WINDOWPOSCHANGED: {
       const auto* position = reinterpret_cast<const WINDOWPOS*>(lparam);
       if (position != nullptr && (position->flags & SWP_FRAMECHANGED) != 0) {
         SetRoundedWindowCorners(hwnd);
-        UpdateWindowRegion(hwnd);
       }
       break;
     }
@@ -269,7 +246,6 @@ Win32Window::MessageHandler(HWND hwnd,
         MoveWindow(child_content_, rect.left, rect.top, rect.right - rect.left,
                    rect.bottom - rect.top, FALSE);
       }
-      UpdateWindowRegion(hwnd);
       return 0;
     }
 

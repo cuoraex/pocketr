@@ -1,4 +1,9 @@
+import 'dart:convert';
+
+import 'package:archive/archive.dart' as archive;
 import 'package:excel/excel.dart' as xlsx;
+
+import 'data.dart';
 
 List<int> createSalesTemplateBytes({String languageCode = 'id'}) {
   final english = languageCode == 'en';
@@ -228,12 +233,12 @@ List<int> createSalesTemplateBytes({String languageCode = 'id'}) {
           (
             'Platform',
             'Required',
-            'Shopee, Tokopedia, Lazada, TikTok, or Other',
+            'Pick from the dropdown: Lazada, Shopee, TikTok, Tokopedia, or Manual',
           ),
           (
             'Product',
             'Required',
-            'Must exactly match a product in your PocketR catalog',
+            'Must match your catalog. For Manual, enter the service/item name',
           ),
           ('Variant', 'Optional', 'Separate multiple options with /'),
           ('Qty', 'Required', 'Quantity sold; must be greater than 0'),
@@ -254,12 +259,12 @@ List<int> createSalesTemplateBytes({String languageCode = 'id'}) {
           (
             'Platform',
             'Wajib',
-            'Shopee, Tokopedia, Lazada, TikTok, atau Lainnya',
+            'Pilih dari dropdown: Lazada, Shopee, TikTok, Tokopedia, atau Manual',
           ),
           (
             'Produk',
             'Wajib',
-            'Nama produk harus sama persis dengan katalog PocketR',
+            'Samakan dengan katalog. Untuk Manual, isi nama jasa/item',
           ),
           ('Varian', 'Opsional', 'Pisahkan beberapa pilihan dengan tanda /'),
           ('Qty', 'Wajib', 'Jumlah terjual, angka lebih dari 0'),
@@ -338,5 +343,100 @@ List<int> createSalesTemplateBytes({String languageCode = 'id'}) {
   if (encoded == null) {
     throw const FormatException('Template Excel gagal dibuat.');
   }
-  return encoded;
+  // Kolom Platform berupa dropdown sesuai pilihan di menu Penjualan.
+  final platformOptions = [
+    for (final entry in marketplaceNames.entries)
+      if (entry.key != 'lainnya') entry.value,
+    'Manual',
+  ];
+  try {
+    return _addDropdown(
+      encoded,
+      sheetName: salesSheetName,
+      cellRange: 'B2:B2001',
+      options: platformOptions,
+    );
+  } catch (_) {
+    // Jika gagal menambahkan dropdown, template tetap bisa dipakai.
+    return encoded;
+  }
+}
+
+String _xmlEscape(String value) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+List<int> _addDropdown(
+  List<int> bytes, {
+  required String sheetName,
+  required String cellRange,
+  required List<String> options,
+}) {
+  final zip = archive.ZipDecoder().decodeBytes(bytes);
+  String? read(String name) {
+    for (final file in zip.files) {
+      if (file.isFile && file.name == name && file.content is List<int>) {
+        return utf8.decode(file.content as List<int>);
+      }
+    }
+    return null;
+  }
+
+  final workbookXml = read('xl/workbook.xml');
+  final relsXml = read('xl/_rels/workbook.xml.rels');
+  if (workbookXml == null || relsXml == null) return bytes;
+  final sheetTag = RegExp(
+    '<sheet\\b[^>]*name="${RegExp.escape(_xmlEscape(sheetName))}"[^>]*>',
+  ).firstMatch(workbookXml)?.group(0);
+  final relId = sheetTag == null
+      ? null
+      : RegExp(r'r:id="([^"]+)"').firstMatch(sheetTag)?.group(1);
+  if (relId == null) return bytes;
+  String? target;
+  for (final match in RegExp(r'<Relationship\b[^>]*>').allMatches(relsXml)) {
+    final tag = match.group(0)!;
+    if (RegExp('Id="${RegExp.escape(relId)}"').hasMatch(tag)) {
+      target = RegExp(r'Target="([^"]+)"').firstMatch(tag)?.group(1);
+    }
+  }
+  if (target == null) return bytes;
+  final sheetPath = target.startsWith('/')
+      ? target.substring(1)
+      : 'xl/${target.replaceFirst(RegExp(r'^\.?/'), '')}';
+  final sheetXml = read(sheetPath);
+  if (sheetXml == null || sheetXml.contains('<dataValidations')) return bytes;
+
+  final validation =
+      '<dataValidations count="1">'
+      '<dataValidation type="list" allowBlank="1" showInputMessage="1" '
+      'showErrorMessage="1" sqref="$cellRange">'
+      '<formula1>"${_xmlEscape(options.join(','))}"</formula1>'
+      '</dataValidation></dataValidations>';
+  // dataValidations harus berada sebelum elemen-elemen berikut (urutan skema).
+  final sheetDataEnd = sheetXml.indexOf('</sheetData>');
+  if (sheetDataEnd < 0) return bytes;
+  var insertAt = sheetXml.lastIndexOf('</worksheet>');
+  for (final tag in const [
+    '<hyperlinks',
+    '<printOptions',
+    '<pageMargins',
+    '<pageSetup',
+    '<headerFooter',
+    '<rowBreaks',
+    '<colBreaks',
+    '<drawing',
+    '<legacyDrawing',
+    '<tableParts',
+    '<extLst',
+  ]) {
+    final index = sheetXml.indexOf(tag, sheetDataEnd);
+    if (index >= 0 && index < insertAt) insertAt = index;
+  }
+  final patched =
+      sheetXml.substring(0, insertAt) + validation + sheetXml.substring(insertAt);
+  final patchedBytes = utf8.encode(patched);
+  zip.addFile(archive.ArchiveFile(sheetPath, patchedBytes.length, patchedBytes));
+  return archive.ZipEncoder().encode(zip) ?? bytes;
 }

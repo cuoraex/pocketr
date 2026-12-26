@@ -135,6 +135,7 @@ void _writeSummarySheet(
     (english ? 'Ads VAT' : 'PPN iklan', summary.ppn, true),
     (english ? 'Staff salaries' : 'Gaji pegawai', summary.salary, true),
     (english ? 'Holiday bonus' : 'THR Lebaran', summary.thr, true),
+    (english ? 'Order returns' : 'Retur pesanan', summary.retur, true),
     (
       english
           ? 'Total expenses before zakat'
@@ -143,7 +144,8 @@ void _writeSummarySheet(
           summary.ads +
           summary.ppn +
           summary.salary +
-          summary.thr,
+          summary.thr +
+          summary.retur,
       true,
     ),
   ]);

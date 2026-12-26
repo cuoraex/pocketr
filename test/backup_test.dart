@@ -25,6 +25,15 @@ void main() {
     );
   });
 
+  test('backup filename strips Android document-provider path prefixes', () {
+    expect(backupFileNameFromPath('primary:Rochinku.pcktr'), 'Rochinku.pcktr');
+    expect(
+      backupFileNameFromPath('/document/primary:Rochinku.pcktr'),
+      'Rochinku.pcktr',
+    );
+    expect(backupFileNameFromPath('/backups/Rochinku.pcktr'), 'Rochinku.pcktr');
+  });
+
   test(
     'full backup is SQLite and includes data, photos, and archived files',
     () async {
@@ -58,6 +67,34 @@ void main() {
       expect(restored.files.single.bytes, [65, 44, 66]);
     },
   );
+
+  test('full backup builds from the archive in a background isolate', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'pocketr_background_backup_',
+    );
+    final previousArchive = LocalFileArchive.instance;
+    final archive = LocalFileArchive.withDirectory(directory);
+    LocalFileArchive.instance = archive;
+    addTearDown(() async {
+      await archive.close();
+      LocalFileArchive.instance = previousArchive;
+      await directory.delete(recursive: true);
+    });
+    await archive.saveFile(
+      name: 'sales.csv',
+      bytes: Uint8List.fromList([65, 44, 66]),
+      source: 'sales_import',
+    );
+
+    final bytes = await createFullBackupBytesInBackground(
+      FinanceData(targetRevenue: 125000),
+    );
+    final restored = await FinanceSqliteStore.readBackupBytes(bytes);
+
+    expect(restored.data.targetRevenue, 125000);
+    expect(restored.files.single.name, 'sales.csv');
+    expect(restored.files.single.bytes, [65, 44, 66]);
+  });
 
   test(
     'regular backup is SQLite and excludes archived files and photos',

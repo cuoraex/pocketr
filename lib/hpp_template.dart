@@ -15,9 +15,10 @@ List<int> createHppTemplateBytes() {
     'Qty',
     'Satuan',
     'Harga satuan (Rp)',
+    'Harga Jual',
   ];
   hppSheet.appendRow(headers.map(xlsx.TextCellValue.new).toList());
-  const widths = [28.0, 20.0, 32.0, 12.0, 16.0, 22.0];
+  const widths = [28.0, 20.0, 32.0, 12.0, 16.0, 22.0, 18.0];
   for (var column = 0; column < headers.length; column++) {
     hppSheet.setColumnWidth(column, widths[column]);
     hppSheet
@@ -48,7 +49,7 @@ List<int> createHppTemplateBytes() {
     ),
     (
       '2. Satu baris per rincian',
-      'Isi ulang Nama produk untuk setiap bahan baku atau ongkos.',
+      'Tulis Nama produk sekali saja di baris pertama produk itu. Baris bahan baku atau ongkos berikutnya, kosongkan Nama produk dan otomatis ikut produk di atasnya. Baris kosong memutus produk.',
     ),
     ('3. Jenis biaya', 'Pilih "Bahan baku" atau "Ongkos" dari dropdown.'),
     (
@@ -62,6 +63,10 @@ List<int> createHppTemplateBytes() {
     (
       '6. HPP tiap produk mandiri',
       'Rincian pada file ini disimpan khusus untuk produk tersebut, tidak mengubah katalog bahan baku.',
+    ),
+    (
+      '7. Harga jual',
+      'Opsional. Cukup isi di baris pertama produk. Profit dihitung otomatis oleh aplikasi, jadi tidak ada kolom Profit.',
     ),
     ('Contoh jenis', 'Bahan baku: Kain kanvas | 1.5 | meter | 35000'),
     ('Contoh ongkos', 'Ongkos: Jahit tas | 1 | pcs | 15000'),

@@ -1,7 +1,8 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
 
 import 'data.dart';
 import 'finance_database.dart';
@@ -16,17 +17,102 @@ String ensureBackupFileExtension(String path) {
   return '$withoutJsonExtension.pcktr';
 }
 
-Uint8List createBackupBytes(FinanceData data) =>
-    FinanceSqliteStore.createBackupBytes(data, includeFiles: false);
+/// [notesJson] = isi catatan (sticky notes) dalam bentuk JSON, supaya catatan
+/// ikut tersimpan di dalam berkas cadangan.
+Uint8List createBackupBytes(FinanceData data, {String? notesJson}) =>
+    FinanceSqliteStore.createBackupBytes(
+      data,
+      includeFiles: false,
+      notesJson: notesJson,
+    );
+
+String backupFileNameFromPath(String path) {
+  final name = p.basename(path);
+  final providerSeparator = name.indexOf(':');
+  return providerSeparator < 0 ? name : name.substring(providerSeparator + 1);
+}
 
 Uint8List createFullBackupBytes(
   FinanceData data,
-  Iterable<ArchivedFile> files,
-) => FinanceSqliteStore.createBackupBytes(
+  Iterable<ArchivedFile> files, {
+  String? notesJson,
+}) => FinanceSqliteStore.createBackupBytes(
   data,
   files: files.toList(growable: false),
   includeFiles: true,
+  notesJson: notesJson,
 );
+
+Future<Uint8List> createFullBackupBytesInBackground(
+  FinanceData data, {
+  String? notesJson,
+}) async {
+  final archiveDatabasePath = await LocalFileArchive.instance
+      .backupDatabasePath();
+  final files = archiveDatabasePath == null
+      ? await LocalFileArchive.instance.listFiles(includeRestoredBackups: false)
+      : null;
+  return compute(
+    _createFullBackupBytesInBackground,
+    _FullBackupRequest(
+      data: data,
+      notesJson: notesJson,
+      archiveDatabasePath: archiveDatabasePath,
+      files: files,
+    ),
+  );
+}
+
+class _FullBackupRequest {
+  const _FullBackupRequest({
+    required this.data,
+    required this.notesJson,
+    required this.archiveDatabasePath,
+    required this.files,
+  });
+
+  final FinanceData data;
+  final String? notesJson;
+  final String? archiveDatabasePath;
+  final List<ArchivedFile>? files;
+}
+
+Uint8List _createFullBackupBytesInBackground(_FullBackupRequest request) {
+  final files = request.archiveDatabasePath == null
+      ? request.files!
+      : _readBackupFiles(request.archiveDatabasePath!);
+  return createFullBackupBytes(
+    request.data,
+    files,
+    notesJson: request.notesJson,
+  );
+}
+
+List<ArchivedFile> _readBackupFiles(String databasePath) {
+  final database = sqlite3.open(databasePath, mode: OpenMode.readOnly);
+  try {
+    final rows = database.select('''
+      SELECT name, extension, content_type, source, imported_at, size_bytes, bytes
+      FROM imported_files
+      WHERE source != 'backup_restore'
+      ORDER BY id
+      ''');
+    return [
+      for (final row in rows)
+        ArchivedFile(
+          name: row['name'] as String,
+          extension: row['extension'] as String,
+          contentType: row['content_type'] as String,
+          source: row['source'] as String,
+          importedAt: row['imported_at'] as String,
+          sizeBytes: row['size_bytes'] as int,
+          bytes: Uint8List.fromList(row['bytes'] as List<int>),
+        ),
+    ];
+  } finally {
+    database.close();
+  }
+}
 
 Future<File> writeOverwriteBackup(String targetPath, Uint8List bytes) async {
   final directory = Directory(p.dirname(targetPath));

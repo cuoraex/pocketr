@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' as material;
+import 'package:material_ui/material_ui.dart' as material;
 
 const appLanguagePreferenceKey = 'pocketr_language_v1';
 final appLanguageCode = material.ValueNotifier<String>('id');
@@ -26,6 +26,8 @@ const _englishText = <String, String>{
   'Restore Settings': 'Restore settings',
   'Simpan data, foto profil dan produk, serta berkas impor agar bisa dipulihkan di perangkat lain.': 'Save your data, profile and product photos, and imported files so they can be restored on another device.',
   'Simpan cadangan lengkap PocketR': 'Save complete PocketR backup',
+  'Pilih lokasi cadangan lengkap PocketR...':
+      'Choose a location for the complete PocketR backup...',
   'Membuat cadangan lengkap PocketR...': 'Creating complete PocketR backup...',
   'Cadangan lengkap beserta foto berhasil disimpan.':
       'Complete backup with photos saved successfully.',
@@ -344,11 +346,15 @@ const _englishText = <String, String>{
   'Ekspor Excel': 'Export to Excel',
   'Simpan berkas': 'Save File',
   'Buka berkas': 'Open File',
+  'Buka file baru': 'Open a new file',
+  'Pilih file yang pernah dibuka atau cari file lain.':
+      'Choose a recent file or browse for another one.',
+  'File terbaru': 'Recent files',
+  'Belum ada berkas yang pernah dibuka.': 'No files have been opened yet.',
   'Daftar bahan baku': 'Materials',
   'Daftar ongkos': 'Production costs',
   'Tambah': 'Add',
   'Cari produk / pesanan': 'Search products / orders',
-  'Pilih bulan': 'Choose month',
   'Jenis biaya': 'Expense type',
   'Pengeluaran baru': 'New expense',
   'Tambah pengeluaran': 'Add expense',
@@ -383,6 +389,7 @@ const _englishText = <String, String>{
   'Detail produk': 'Product details',
   'Tambah bahan': 'Add material',
   'Tambah bahan baku': 'Add material',
+  'ongkos': 'production cost',
   'Hapus bahan': 'Remove material',
   'Edit bahan': 'Edit material',
   'Harga jual': 'Sale price',
@@ -467,8 +474,8 @@ const _englishText = <String, String>{
   'Jumlah tidak boleh 0': 'Quantity must be greater than zero',
   'Jumlah tidak boleh negatif': 'Quantity cannot be negative',
   'Kolom SKU atau SKU Induk tidak ditemukan di berkas rincian pesanan selesai.': 'Could not find the SKU or Parent SKU column in the completed order details.',
-  'Kolom Waktu Pesanan Dibuat atau Waktu Pembayaran Dilakukan tidak ditemukan.':
-      'Could not find the order creation or payment time column.',
+  'Kolom Waktu Pesanan Selesai tidak ditemukan.':
+      'Could not find the order completion time column.',
   'Kurung belum ditutup.': 'A parenthesis is missing.',
   'Laba kotor': 'Gross profit',
   'Metadata berkas cadangan tidak valid.': 'Invalid backup file metadata.',

@@ -7,6 +7,8 @@
 #include <flutter/standard_method_codec.h>
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "win32_window.h"
 
@@ -32,6 +34,8 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       window_state_channel_;
+  std::vector<std::string> pending_file_opens_;
+  bool dart_file_open_handler_ready_ = false;
 
   WINDOWPLACEMENT window_placement_before_fullscreen_{};
   LONG_PTR window_style_before_fullscreen_ = 0;
