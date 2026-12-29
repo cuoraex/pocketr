@@ -38,6 +38,15 @@ void StopDialogDismissHook();
 #define DWMWA_TRANSITIONS_FORCEDISABLED 3
 #endif
 
+#ifndef DWMWA_CLOAK
+#define DWMWA_CLOAK 13
+#endif
+
+void SetWindowCloaked(HWND window, bool cloaked) {
+  const BOOL value = cloaked ? TRUE : FALSE;
+  DwmSetWindowAttribute(window, DWMWA_CLOAK, &value, sizeof(value));
+}
+
 // Maximize / restore tanpa animasi bawaan Windows: animasi bawaan mencampur
 // gambar jendela lama dengan isi baru (isi aplikasi terlihat dobel). Jendela
 // langsung berubah ukuran; animasi halusnya dibuat di sisi Flutter.
@@ -115,6 +124,8 @@ constexpr double kCropShare = 0.5;
 bool g_cover_active = false;
 bool g_photo_rounded = false;
 bool g_anim_active = false;
+bool g_anim_maximizing = false;
+bool g_window_cloaked = false;
 bool g_shrink_pending = false;
 RECT g_cover_old_rect{};
 RECT g_anim_to{};
@@ -345,13 +356,13 @@ bool UpdateCover(const RECT& target, bool rounded_shape) {
   return ok;
 }
 
-// Foto jendela lama, lalu tampilkan overlay di atasnya. Untuk maximize overlay
-// langsung dibuat seluas area kerja (jendela akan membesar ke sana); untuk
-// restore overlay persis menimpa jendela lama, jadi tidak ada yang berubah di
-// layar sampai ukuran jendela diganti. Mengembalikan false kalau gagal.
+// Foto jendela lama, lalu tampilkan overlay tepat di atas jendela lama
+// (tanpa menutupi seluruh layar dengan latar biru polos), baik saat maximize
+// maupun restore. Mengembalikan false kalau gagal.
 bool BeginTransitionCover(HWND window, bool maximize) {
   CaptureWindowContent(window);
   g_photo_rounded = IsZoomed(window) == FALSE;
+  g_anim_maximizing = maximize;
 
   RECT first{};
   if (!GetWindowRect(window, &first)) {
@@ -359,45 +370,21 @@ bool BeginTransitionCover(HWND window, bool maximize) {
     return false;
   }
   g_cover_old_rect = first;
-  bool first_rounded = g_photo_rounded;
-  if (maximize) {
-    MONITORINFO monitor_info{};
-    monitor_info.cbSize = sizeof(monitor_info);
-    const HMONITOR monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    if (GetMonitorInfo(monitor, &monitor_info)) {
-      first = monitor_info.rcWork;
-      first_rounded = false;
-      // Foto lama digambar di TENGAH penutup (supaya serah-terimanya cocok
-      // dengan zoom Flutter yang berpusat di tengah). Itu hanya benar kalau
-      // jendela lama memang utuh di layar dan berada di tengah area kerja.
-      // Kalau tidak (misalnya layar potrait: jendela 1459 px lebih lebar dari
-      // layar, sebagian di luar layar dan hasil foto layarnya hitam), foto
-      // akan melompat atau berisi area hitam. Dalam kasus itu penutup cukup
-      // memakai warna latar saja.
-      const RECT& work = monitor_info.rcWork;
-      const RECT& old_rect = g_cover_old_rect;
-      const bool inside = old_rect.left >= work.left &&
-                          old_rect.top >= work.top &&
-                          old_rect.right <= work.right &&
-                          old_rect.bottom <= work.bottom;
-      const int center_dx =
-          (old_rect.left + old_rect.right) - (work.left + work.right);
-      const int center_dy =
-          (old_rect.top + old_rect.bottom) - (work.top + work.bottom);
-      const bool centered = std::abs(center_dx) <= 16 && std::abs(center_dy) <= 16;
-      if (!inside || !centered) ReleaseCoverBitmap();
-    }
-  }
+  const bool first_rounded = g_photo_rounded;
 
   if (!EnsureCoverWindowClass()) {
     OutputDebugStringW(L"[PocketR] cover: register class gagal\n");
     return false;
   }
+  // Saat maximize, jendela asli di-cloak sementara agar latar belakang penuh
+  // (#c8e0e8) tidak terlihat di luar jendela yang sedang membesar. Karena itu
+  // overlay tidak memakai owner agar tidak ikut ter-cloak.
+  const DWORD ex_style = WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE |
+                         WS_EX_TRANSPARENT | (maximize ? WS_EX_TOPMOST : 0);
   g_cover_window = CreateWindowEx(
-      WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
-      kCoverClassName, L"", WS_POPUP, first.left, first.top,
-      first.right - first.left, first.bottom - first.top, window, nullptr,
-      GetModuleHandle(nullptr), nullptr);
+      ex_style, kCoverClassName, L"", WS_POPUP, first.left, first.top,
+      first.right - first.left, first.bottom - first.top,
+      maximize ? nullptr : window, nullptr, GetModuleHandle(nullptr), nullptr);
   if (g_cover_window == nullptr) {
     OutputDebugStringW(L"[PocketR] cover: CreateWindowEx gagal\n");
     return false;
@@ -459,12 +446,17 @@ void EndTransitionCover(HWND window, bool force = false) {
   if (window != nullptr) {
     KillTimer(window, kCoverSafetyTimerId);
     KillTimer(window, kShrinkStartTimerId);
+    if (g_window_cloaked) {
+      SetWindowCloaked(window, false);
+      g_window_cloaked = false;
+    }
   }
   // Frame Flutter terakhir harus sudah sampai di layar sebelum overlay lepas.
   for (int i = 0; i < kCoverReleaseFlushes; ++i) DwmFlush();
   DestroyCoverWindow();
   FreeAnimResources();
   ReleaseCoverBitmap();
+  g_anim_maximizing = false;
   if (window != nullptr) SetDwmTransitionsEnabled(window, true);
 }
 
@@ -472,6 +464,8 @@ void EndTransitionCover(HWND window, bool force = false) {
 // valid).
 void ResetTransitionCover() {
   g_anim_active = false;
+  g_anim_maximizing = false;
+  g_window_cloaked = false;
   g_shrink_pending = false;
   g_cover_active = false;
   DestroyCoverWindow();
@@ -680,8 +674,11 @@ void StepShrinkAnimation(HWND window) {
             lerp(g_cover_old_rect.right, g_anim_to.right),
             lerp(g_cover_old_rect.bottom, g_anim_to.bottom)};
   const int dpi = GetDpiForWindow(window);
-  // Sudut cepat membulat penuh (dalam ~25% gerakan pertama).
-  const double round_amount = eased * 4 > 1.0 ? 1.0 : eased * 4;
+  // Sudut cepat membulat saat mengecil (0 -> 1) dan cepat lurus saat membesar
+  // (1 -> 0).
+  const double corner_progress = eased * 4 > 1.0 ? 1.0 : eased * 4;
+  const double round_amount =
+      g_anim_maximizing ? (1.0 - corner_progress) : corner_progress;
   const int radius = static_cast<int>(
       MulDiv(kWindowCornerRadius, dpi > 0 ? dpi : 96, 96) * round_amount +
       0.5);
@@ -855,6 +852,11 @@ bool ChangeMaximizeWithoutTransition(HWND window, bool maximize) {
   if (maximize == (IsZoomed(window) != FALSE)) return true;
   EndTransitionCover(window, true);
   const bool covered = BeginTransitionCover(window, maximize);
+  if (covered && maximize) {
+    SetWindowCloaked(window, true);
+    g_window_cloaked = true;
+    DwmFlush();
+  }
   SetDwmTransitionsEnabled(window, false);
   ShowWindow(window, maximize ? SW_MAXIMIZE : SW_RESTORE);
   if (!covered) {
@@ -866,19 +868,11 @@ bool ChangeMaximizeWithoutTransition(HWND window, bool maximize) {
   }
   // Animasi DWM bawaan tetap dimatikan sampai overlay dilepas
   // (EndTransitionCover), supaya animasinya tidak mulai terlambat di balik
-  // overlay.
-  if (maximize) {
-    // Membesar: overlay sudah seluas area kerja; isi Flutter yang zoom.
-    RECT now{};
-    if (GetWindowRect(window, &now)) {
-      UpdateCover(now, IsZoomed(window) == FALSE);
-    }
-  } else {
-    // Mengecil: tunggu Flutter menggambar layout ukuran baru (Dart memanggil
-    // startShrinkAnimation); timer cadangan memulai sendiri kalau tidak datang.
-    g_shrink_pending = true;
-    SetTimer(window, kShrinkStartTimerId, kShrinkStartFallbackMs, nullptr);
-  }
+  // overlay. Tunggu Flutter menggambar layout ukuran baru (Dart memanggil
+  // startShrinkAnimation) untuk kedua arah; timer cadangan memulai sendiri
+  // kalau panggilan itu tidak datang.
+  g_shrink_pending = true;
+  SetTimer(window, kShrinkStartTimerId, kShrinkStartFallbackMs, nullptr);
   return true;
 }
 

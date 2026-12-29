@@ -5,7 +5,7 @@ PocketR adalah aplikasi pencatatan keuangan usaha berbasis Flutter. Aplikasi
 membantu mengelola penjualan, biaya, produk, HPP, stok, dan pembagian laba
 dalam satu tempat. Data disimpan secara lokal di perangkat.
 
-[![App version v1.5.1](https://img.shields.io/badge/App-v1.5.1-2ea44f?style=for-the-badge&logo=github)](https://github.com/cuoraex/pocketr/releases)
+[![App version v1.5.2](https://img.shields.io/badge/App-v1.5.2-2ea44f?style=for-the-badge&logo=github)](https://github.com/cuoraex/pocketr/releases)
 [![Downloads](https://img.shields.io/github/downloads/cuoraex/pocketr/total?style=for-the-badge&label=Downloads&cacheSeconds=300)](https://github.com/cuoraex/pocketr/releases/latest)
 
 ## Tautan

@@ -1,8 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+
+bool _desktopWindowStartupConfigured = false;
+bool _desktopWindowRevealed = false;
+bool _pendingStartupMaximize = false;
+bool _pendingRefreshVisibleWindow = false;
+Timer? _desktopWindowRevealFallback;
 
 bool shouldUseDesktopWindowMaximized() =>
     Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -27,6 +34,11 @@ Offset primaryDisplayWindowPosition({
 Future<bool> configureDesktopWindowStartup() async {
   if (!shouldUseDesktopWindowMaximized()) return false;
 
+  _desktopWindowStartupConfigured = true;
+  _desktopWindowRevealed = false;
+  _pendingStartupMaximize = false;
+  _pendingRefreshVisibleWindow = false;
+
   await WindowManager.instance.ensureInitialized();
   if (await WindowManager.instance.isVisible()) {
     return !await WindowManager.instance.isMaximized() &&
@@ -38,35 +50,69 @@ Future<bool> configureDesktopWindowStartup() async {
   final primaryDisplay = await ScreenRetriever.instance.getPrimaryDisplay();
   final displayPosition = primaryDisplay.visiblePosition ?? Offset.zero;
   final displaySize = primaryDisplay.visibleSize ?? primaryDisplay.size;
-  final windowPosition = primaryDisplayWindowPosition(
-    displayPosition: displayPosition,
-    displaySize: displaySize,
-    windowSize: windowSize,
-  );
+  final shouldMaximize = shouldMaximizeStartupWindow(primaryDisplay.size);
+  final initialSize = shouldMaximize ? displaySize : windowSize;
+  final windowPosition = shouldMaximize
+      ? displayPosition
+      : primaryDisplayWindowPosition(
+          displayPosition: displayPosition,
+          displaySize: displaySize,
+          windowSize: windowSize,
+        );
 
+  // Jangan pakai backgroundColor: Colors.transparent karena window_manager
+  // mengaktifkan ACCENT_ENABLE_TRANSPARENTGRADIENT di Windows yang membuat
+  // jendela terlihat tembus pandang sebelum frame pertama Flutter tampil.
   await WindowManager.instance.waitUntilReadyToShow(
-    const WindowOptions(size: windowSize, backgroundColor: Colors.transparent),
+    WindowOptions(size: initialSize),
   );
   await WindowManager.instance.setAsFrameless();
   await WindowManager.instance.setResizable(false);
-  if (shouldMaximizeStartupWindow(primaryDisplay.size)) {
-    await WindowManager.instance.maximize();
-  } else {
-    await WindowManager.instance.setPosition(windowPosition);
-  }
+  await WindowManager.instance.setPosition(windowPosition);
+  // Tunda maximize sampai frame halaman utama selesai digambar agar
+  // SC_MAXIMIZE tidak memunculkan jendela kosong lebih awal.
+  _pendingStartupMaximize = shouldMaximize;
   return false;
 }
 
 void showDesktopWindowAfterFirstFrame({bool refreshVisibleWindow = false}) {
   if (!shouldUseDesktopWindowMaximized()) return;
 
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    if (refreshVisibleWindow) {
-      final size = await WindowManager.instance.getSize();
-      await WindowManager.instance.setSize(size + const Offset(1, 1));
-      await WindowManager.instance.setSize(size);
-    }
-    await WindowManager.instance.show();
-    await WindowManager.instance.focus();
+  _pendingRefreshVisibleWindow = refreshVisibleWindow;
+  _desktopWindowRevealFallback?.cancel();
+  if (refreshVisibleWindow) {
+    revealDesktopWindowAfterLoad();
+    return;
+  }
+  // Pengaman jika proses load awal terlalu lama atau terhenti.
+  _desktopWindowRevealFallback = Timer(const Duration(seconds: 3), () {
+    revealDesktopWindowAfterLoad();
+  });
+}
+
+void revealDesktopWindowAfterLoad() {
+  if (!_desktopWindowStartupConfigured || _desktopWindowRevealed) return;
+  _desktopWindowRevealed = true;
+  _desktopWindowRevealFallback?.cancel();
+  _desktopWindowRevealFallback = null;
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Tunggu satu frame tambahan agar permukaan Flutter sudah terkomposisi
+    // dengan data halaman utama sebelum jendela ditampilkan.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_pendingRefreshVisibleWindow) {
+        final size = await WindowManager.instance.getSize();
+        await WindowManager.instance.setSize(size + const Offset(1, 1));
+        await WindowManager.instance.setSize(size);
+      }
+      if (_pendingStartupMaximize) {
+        _pendingStartupMaximize = false;
+        await WindowManager.instance.maximize();
+        await WindowManager.instance.show();
+      } else {
+        await WindowManager.instance.show();
+      }
+      await WindowManager.instance.focus();
+    });
   });
 }
