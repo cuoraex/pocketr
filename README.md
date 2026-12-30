@@ -7,7 +7,7 @@ Aplikasi pencatatan keuangan usaha berbasis Flutter untuk **Windows** dan **Andr
 
 ## Cara Download
 
-1. Buka halaman rilis terbaru: <https://github.com/cuoraex/pocketr/releases/latest>
+1. Buka halaman [Download PocketR Terbaru](https://github.com/cuoraex/pocketr/releases/latest)
 2. Pilih file sesuai perangkat:
    - **Windows (PC):** unduh file **`.exe`**, lalu jalankan untuk memasang aplikasi.
    - **Android (HP):** unduh file **`.apk`**, lalu buka untuk memasang (izinkan *instal dari sumber tidak dikenal* jika diminta).
