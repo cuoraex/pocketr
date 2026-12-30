@@ -524,7 +524,12 @@ class _SaleDialogState extends State<_SaleDialog> {
                                   value: '',
                                   child: AppText('Tanpa ukuran'),
                                 ),
-                                for (final value in _product.sizes)
+                                for (final value in [..._product.sizes]
+                                  ..sort(
+                                    (a, b) => a.toLowerCase().compareTo(
+                                      b.toLowerCase(),
+                                    ),
+                                  ))
                                   DropdownMenuItem(
                                     value: value,
                                     child: AppText.raw(value),
@@ -554,7 +559,11 @@ class _SaleDialogState extends State<_SaleDialog> {
                           value: '',
                           child: AppText('Tanpa varian'),
                         ),
-                        for (final value in _product.variants)
+                        for (final value in [..._product.variants]
+                          ..sort(
+                            (a, b) =>
+                                a.toLowerCase().compareTo(b.toLowerCase()),
+                          ))
                           DropdownMenuItem(
                             value: value,
                             child: AppText.raw(value),
@@ -988,23 +997,22 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Expanded(
-                        child: Transform.translate(
-                          offset: const Offset(0, -2),
-                          child: AppText(
-                            '${_date.day.toString().padLeft(2, '0')}/${_date.month.toString().padLeft(2, '0')}/${_date.year}',
-                            style: const TextStyle(color: _ink, fontSize: 13),
+                        child: AppText(
+                          '${_date.day.toString().padLeft(2, '0')}/${_date.month.toString().padLeft(2, '0')}/${_date.year}',
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 13,
+                            height: 1,
                           ),
                         ),
                       ),
-                      Transform.translate(
-                        offset: const Offset(0, -2),
-                        child: const Icon(
-                          Icons.calendar_month_outlined,
-                          size: 17,
-                          color: _muted,
-                        ),
+                      const Icon(
+                        Icons.calendar_month_outlined,
+                        size: 17,
+                        color: _muted,
                       ),
                     ],
                   ),

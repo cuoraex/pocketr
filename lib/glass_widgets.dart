@@ -362,6 +362,105 @@ class _SlideUpEntranceState extends State<_SlideUpEntrance>
   );
 }
 
+class _RowIconActionButton extends StatelessWidget {
+  const _RowIconActionButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.danger = false,
+    this.size = 32,
+    this.iconSize = 16,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final bool danger;
+  final double size;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = danger ? const Color(0xffd94e56) : _blue;
+    final hoverBg = danger
+        ? const Color(0xfffbe7e9).withValues(alpha: .88)
+        : Colors.white.withValues(alpha: .35);
+    return Tooltip(
+      message: localizeAppText(tooltip),
+      child: _ButtonPop(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: .68),
+                  Colors.white.withValues(alpha: .36),
+                ],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1421425b),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                hoverColor: hoverBg,
+                splashColor: fg.withValues(alpha: .16),
+                onTap: onPressed,
+                child: Center(
+                  child: Icon(icon, size: iconSize, color: fg),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TableRowHover extends StatefulWidget {
+  const _TableRowHover({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_TableRowHover> createState() => _TableRowHoverState();
+}
+
+class _TableRowHoverState extends State<_TableRowHover> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (Platform.isAndroid || Platform.isIOS) return widget.child;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _hovered
+              ? const Color(0xff16242f).withValues(alpha: .045)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
 class _ButtonPop extends StatefulWidget {
   const _ButtonPop({
     required this.child,
@@ -1059,12 +1158,20 @@ class _TabShadowClipper extends CustomClipper<Rect> {
 }
 
 class _Kpi {
-  const _Kpi(this.title, this.value, this.detail, this.icon, this.color);
+  const _Kpi(
+    this.title,
+    this.value,
+    this.detail,
+    this.icon,
+    this.color, {
+    this.valueColor,
+  });
   final String title;
   final String value;
   final String detail;
   final IconData icon;
   final Color color;
+  final Color? valueColor;
 }
 
 class _EmptyState extends StatelessWidget {

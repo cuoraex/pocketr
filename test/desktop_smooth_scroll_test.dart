@@ -95,6 +95,67 @@ void main() {
     expect(controller.offset, 0);
   });
 
+  testWidgets('nested list does not steal an ongoing page wheel gesture', (
+    tester,
+  ) async {
+    final outer = ScrollController();
+    final inner = ScrollController();
+    addTearDown(outer.dispose);
+    addTearDown(inner.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 400,
+            child: DesktopSmoothScroll(
+              controller: outer,
+              builder: (context, outerController, wrapOuter) =>
+                  SingleChildScrollView(
+                    controller: outerController,
+                    child: wrapOuter(
+                      Column(
+                        children: [
+                          const SizedBox(height: 100),
+                          SizedBox(
+                            height: 300,
+                            child: DesktopSmoothScroll(
+                              controller: inner,
+                              builder: (context, innerController, wrapInner) =>
+                                  SingleChildScrollView(
+                                    controller: innerController,
+                                    child: wrapInner(
+                                      const SizedBox(height: 1500),
+                                    ),
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(height: 2000),
+                        ],
+                      ),
+                    ),
+                  ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Start the gesture above the nested list (page scrolls).
+    final pointer = TestPointer(1, PointerDeviceKind.mouse);
+    await tester.sendEventToBinding(pointer.hover(const Offset(200, 50)));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 100)));
+    await tester.pump(const Duration(milliseconds: 16));
+    // Keep scrolling while the cursor is now over the nested list.
+    await tester.sendEventToBinding(pointer.hover(const Offset(200, 200)));
+    await tester.sendEventToBinding(pointer.scroll(const Offset(0, 100)));
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(outer.offset, closeTo(200, 0.5));
+    expect(inner.offset, 0);
+  });
+
   testWidgets('leaves trackpad scroll events untouched (instant native step)', (
     tester,
   ) async {

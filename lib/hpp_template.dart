@@ -69,7 +69,7 @@ List<int> createHppTemplateBytes() {
       'Opsional. Cukup isi di baris pertama produk. Profit dihitung otomatis oleh aplikasi, jadi tidak ada kolom Profit.',
     ),
     ('Contoh jenis', 'Bahan baku: Kain kanvas | 1.5 | meter | 35000'),
-    ('Contoh ongkos', 'Ongkos: Jahit tas | 1 | pcs | 15000'),
+    ('Contoh ongkos', 'Ongkos: Tenaga kerja | 1 | pcs | 15000'),
   ];
   for (final instruction in instructions) {
     guide.appendRow([

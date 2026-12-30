@@ -198,22 +198,30 @@ const _englishText = <String, String>{
   'Pengaturan': 'Settings',
   'Tentang': 'About',
   'Tentang PocketR': 'About PocketR',
-  'Kelola keuangan usaha dengan lebih rapi.':
-      'Keep your business finances organized.',
-  'PocketR membantu mencatat penjualan dan pengeluaran, menghitung HPP dan laba, serta memantau stok dan pembagian laba dalam satu aplikasi.': 'PocketR helps you track sales and expenses, calculate product costs and profit, and keep an eye on stock and profit sharing—all in one place.',
+  'Catat, hitung, dan pantau usaha tanpa ribet.':
+      'Track, calculate, and manage your business effortlessly.',
+  'Penjualan, pengeluaran, HPP, stok, sampai bagi hasil pemilik tersimpan rapi langsung di perangkatmu — tanpa langganan dan tanpa perlu internet.':
+      'Sales, expenses, COGS, stock, and owner profit sharing stored neatly on your device — no subscription and no internet required.',
   'Fitur utama': 'Key features',
   'Informasi aplikasi': 'App information',
-  'Ringkasan usaha': 'Business overview',
-  'Pantau omzet, pengeluaran, laba bersih, dan performa usaha setiap bulan.':
-      'See revenue, expenses, net profit, and monthly performance at a glance.',
-  'Penjualan & HPP': 'Sales & COGS',
-  'Catat transaksi dan hitung HPP per produk dengan lebih mudah.':
-      'Record sales and calculate per-product COGS with ease.',
-  'Stok & pengeluaran': 'Stock & expenses',
-  'Pantau persediaan dan biaya usaha dalam satu alur.':
-      'Keep stock levels and business costs in check.',
-  'Data tetap di perangkat': 'Your data stays on your device',
-  'Data disimpan secara lokal. Ekspor ke Excel atau buat cadangan saat dibutuhkan.': 'Your data is stored locally. Export to Excel or create a backup whenever you need it.',
+  'Ringkasan bulanan & tahunan': 'Monthly & annual summary',
+  'Pantau omzet, laba bersih, grafik harian, dan performa tiap platform.':
+      'Track revenue, net profit, daily charts, and platform performance.',
+  'Penjualan & impor cepat': 'Sales & quick import',
+  'Catat transaksi manual atau impor langsung dari laporan Shopee & Excel.':
+      'Record sales manually or import directly from Shopee reports & Excel.',
+  'HPP & stok per varian': 'COGS & variant stock',
+  'Hitung modal dari bahan baku & ongkos, lengkap dengan pengingat stok.':
+      'Calculate product costs from materials & fees with low-stock alerts.',
+  'Pengeluaran & bagi hasil': 'Expenses & profit sharing',
+  'Kelola operasional, iklan, gaji, THR, zakat, dan porsi laba pemilik.':
+      'Manage operations, ads, payroll, bonus, zakat, and owner shares.',
+  'Kalkulator & catatan': 'Calculator & notes',
+  'Hitung cepat dan simpan memo penting langsung tanpa pindah aplikasi.':
+      'Run quick math and save memos right inside the app.',
+  'Offline & auto-save': 'Offline & auto-save',
+  'Data dan foto tersimpan aman di perangkat, siap ekspor Excel & backup.':
+      'Data and photos stay safe on your device with Excel export & backup.',
   'Dibuat oleh': 'Created by',
   'Versi': 'Version',
   'Peringatan': 'Warning',
@@ -448,7 +456,6 @@ const _englishText = <String, String>{
   'THR': 'Holiday bonus',
   'pesanan tercatat': 'orders recorded',
   'bahan': 'material',
-  'ongkos jahit': 'sewing cost',
   'Bulan': 'Month',
   'Daftar berkas cadangan tidak valid.': 'Invalid backup file list.',
   'Bulan yang dipilih gagal disimpan.': 'Could not save the selected month.',
@@ -501,8 +508,8 @@ const _englishText = <String, String>{
   'Tambah manual': 'Add manually',
   'Tambahkan kain, resleting, atau komponen produk.':
       'Add fabric, zippers, or other product components.',
-  'Tambahkan ongkos jahit untuk dipakai dalam HPP produk.':
-      'Add sewing costs to include in the product COGS.',
+  'Tambahkan ongkos untuk dipakai dalam HPP produk.':
+      'Add costs to include in the product COGS.',
   'Tidak ada ruang untuk membuka menu pagination.':
       'There is not enough room to open the pagination menu.',
   'Tidak bisa dibagi nol': 'Cannot divide by zero',
@@ -541,12 +548,112 @@ const _englishMonths = <String, String>{
   'Desember': 'December',
 };
 
+final _reExpenseAction = RegExp(r'^(Tambah|Ubah) (.+)$');
+final _reZakatTitle = RegExp(r'^Zakat mal · (.+)$');
+final _reFullDate = RegExp(
+  r'^(\d{1,2}) (Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember) (\d{4})$',
+);
+final _reMonthPrefix = RegExp(
+  r'^(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)( .+)$',
+);
+final _reDateLabel = RegExp(r'^Tgl (.+)$');
+final _reFrom = RegExp(r'^dari (.+)$');
+final _reSalesCount = RegExp(r'^(\d+) baris penjualan$');
+final _reImportedShopeeSales = RegExp(
+  r'^(\d+) penjualan Shopee berhasil diimpor\.(.*)$',
+);
+final _reShopeeAddedProducts = RegExp(
+  r' (\d+) produk baru dan (\d+) warna ditambahkan\. Lengkapi HPP produk baru di katalog\.',
+);
+final _reImportedManualSales = RegExp(
+  r'^(\d+) penjualan manual berhasil diimpor\.(.*)$',
+);
+final _reManualNewProducts = RegExp(r' (\d+) produk baru ditambahkan\.');
+final _reManualNewVariants = RegExp(r' (\d+) varian baru ditambahkan\.');
+final _reManualDuplicates = RegExp(r' (\d+) duplikat dilewati\.');
+final _reReturnedRows = RegExp(
+  r'^(\d+) baris dengan semua qty dikembalikan akan diabaikan\.$',
+);
+final _reReturnedRowsInline = RegExp(
+  r'(\d+) baris dengan semua qty dikembalikan akan diabaikan\.',
+);
+final _reMaterialCount = RegExp(r'^(\d+) bahan · terjual ([\d.,]+) pcs$');
+final _rePiecesSold = RegExp(r'^([\d.,]+) pcs terjual$');
+final _reStockCount = RegExp(r'^([\d.,]+) pcs$');
+final _rePageCount = RegExp(r'^Halaman (\d+) dari (\d+)$');
+final _reCogs = RegExp(r'^HPP (.+)$');
+final _reRevenue = RegExp(r'^Omzet (.+)$');
+final _reSold = RegExp(r'^Penjualan (.+) pcs$');
+final _reProgress = RegExp(r'^(\d+)% tercapai$');
+final _reOrderRange = RegExp(r'^(.+) dari (.+)$');
+final _reOwnerShare = RegExp(r'^(.+) · ([\d.,]+)%$');
+final _rePaidTotal = RegExp(r'^Total dibayar: (.+)$');
+final _reVat = RegExp(r'^Tambahkan PPN (.+)%$');
+final _reExpense = RegExp(r'^Biaya (.+)$');
+final _reDeletedProduct = RegExp(
+  r'^“(.+)” akan dihapus\. Riwayat penjualan produk tetap tersimpan\.$',
+);
+final _reDataLoadError = RegExp(r'^Data tidak bisa dibuka: (.+)$');
+final _reDetailTooltip = RegExp(r'^Klik untuk melihat detail: (.+)$');
+final _reRemoveOwnerTooltip = RegExp(r'^Hapus pemilik (\d+)$');
+final _reNoRows = RegExp(
+  r'^Tidak ada baris penjualan yang bisa ditambahkan\.([\s\S]*)$',
+);
+final _reNoRowsSavedCatalog = RegExp(
+  r'(\d+) produk baru dan (\d+) warna dari Excel tetap disimpan\. HPP produk baru Rp0; lengkapi di katalog\.',
+);
+final _reNoRowsMissingBalance = RegExp(
+  r'(\d+) pesanan belum ditemukan di laporan saldo\.',
+);
+final _reNoRowsSkippedProduct = RegExp(
+  r'(\d+) pesanan dilewati karena data produk/varian\.',
+);
+final _reNoRowsDuplicates = RegExp(r'(\d+) duplikat dilewati\.');
+final _reRate = RegExp(r'^Total persentase (.+)% \(idealnya 100%\)\.$');
+final _reShare = RegExp(
+  r'^Total pembagian (.+)% · (sudah 100%|harus 100% untuk menyimpan)$',
+);
+final _reAutoSaveFailure = RegExp(r'^Gagal: (.+)$');
+final _reLastFileUpdate = RegExp(r'^File terakhir diperbarui pukul (.+)$');
+final _reMaterialDetails = RegExp(r'^Qty (.+) · (.+) · (.+)$');
+final _reMonthlyOrders = RegExp(
+  r'^(\d+) pesanan · ([\d.,]+) pcs(?: · ([▲▼]) ([\d.,]+)% vs bulan lalu)?$',
+);
+final _reMargin = RegExp(r'^Margin (.+)%$');
+final _reRevenuePercentage = RegExp(r'^([\d.,]+)% dari omzet$');
+final _reRevenueTarget = RegExp(r'^Target omzet (.+)$');
+final _reAdvertisingVat = RegExp(r'^PPN iklan (.+)%$');
+final _reAnnualProfit = RegExp(r'^Laba tahunan · (.+)$');
+final _reSalesList = RegExp(r'^Daftar penjualan · (.+)$');
+final _rePeriod = RegExp(r'^Periode (.+)\.$');
+final _reRowsPerPage = RegExp(r'^(\d+) baris$');
+final _reEmptyOwnerName = RegExp(r'^Nama pemilik (\d+) tidak boleh kosong\.$');
+final _reUnavailableProduct = RegExp(
+  r'^Produk [“"](.+)[”"] tidak lagi tersedia\.$',
+);
+final _reUnreadableFile = RegExp(r'^Isi berkas "(.+)" tidak terbaca\.$');
+final _reOwnerGeneratedName = RegExp(r'^Pemilik (\d+)$');
+final _reShopeeStatusRow = RegExp(
+  r'^Pesanan (.+) · status (.+)\n(.+) · Qty (.+)$',
+);
+final _reShopeeReturnedOrder = RegExp(
+  r'^Pesanan (.+)\n(.+) · Terjual (.+) · Dikembalikan (.+)$',
+);
+final _reShopeeInvalidRow = RegExp(r'^Baris (\d+): (.+)\.$');
+final _reShopeeMissingVariant = RegExp(r'^varian "(.+)" belum ada di katalog$');
+final _reShopeeInvalidSku = RegExp(
+  r'^SKU "(.+)" tidak bisa ditambahkan ke katalog$',
+);
+final _reShopeeInvalidSubtotal = RegExp(
+  r'^Pesanan (.+): subtotal produk tidak valid\.$',
+);
+
 String localizeAppText(String text, {String? languageCode}) {
   if ((languageCode ?? appLanguageCode.value) != 'en') return text;
   final translation = _englishText[text];
   if (translation != null) return translation;
 
-  final expenseAction = RegExp(r'^(Tambah|Ubah) (.+)$').firstMatch(text);
+  final expenseAction = _reExpenseAction.firstMatch(text);
   if (expenseAction != null) {
     final action = expenseAction.group(1) == 'Tambah' ? 'Add' : 'Edit';
     final category = expenseAction.group(2)!.toLowerCase();
@@ -560,7 +667,7 @@ String localizeAppText(String text, {String? languageCode}) {
     return '$action $englishCategory';
   }
 
-  final zakatTitle = RegExp(r'^Zakat mal · (.+)$').firstMatch(text);
+  final zakatTitle = _reZakatTitle.firstMatch(text);
   if (zakatTitle != null) {
     return 'Zakat on wealth · ${localizeAppText(zakatTitle.group(1)!, languageCode: 'en')}';
   }
@@ -584,35 +691,27 @@ String localizeAppText(String text, {String? languageCode}) {
 
   final monthName = _englishMonths[text];
   if (monthName != null) return monthName;
-  final fullDate = RegExp(
-    r'^(\d{1,2}) (Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember) (\d{4})$',
-  ).firstMatch(text);
+  final fullDate = _reFullDate.firstMatch(text);
   if (fullDate != null) {
     return '${fullDate.group(1)} ${_englishMonths[fullDate.group(2)]} ${fullDate.group(3)}';
   }
-  final month = RegExp(
-    r'^(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)( .+)$',
-  ).firstMatch(text);
+  final month = _reMonthPrefix.firstMatch(text);
   if (month != null) {
     return '${_englishMonths[month.group(1)]}${month.group(2)}';
   }
-  final dateLabel = RegExp(r'^Tgl (.+)$').firstMatch(text);
+  final dateLabel = _reDateLabel.firstMatch(text);
   if (dateLabel != null) return 'Date ${dateLabel.group(1)}';
-  final from = RegExp(r'^dari (.+)$').firstMatch(text);
+  final from = _reFrom.firstMatch(text);
   if (from != null) return 'of ${from.group(1)}';
-  final salesCount = RegExp(r'^(\d+) baris penjualan$').firstMatch(text);
+  final salesCount = _reSalesCount.firstMatch(text);
   if (salesCount != null) {
     final noun = salesCount.group(1) == '1' ? 'sales row' : 'sales rows';
     return '${salesCount.group(1)} $noun';
   }
-  final importedShopeeSales = RegExp(
-    r'^(\d+) penjualan Shopee berhasil diimpor\.(.*)$',
-  ).firstMatch(text);
+  final importedShopeeSales = _reImportedShopeeSales.firstMatch(text);
   if (importedShopeeSales != null) {
     final details = importedShopeeSales.group(2)!.replaceAllMapped(
-      RegExp(
-        r' (\d+) produk baru dan (\d+) warna ditambahkan\. Lengkapi HPP produk baru di katalog\.',
-      ),
+      _reShopeeAddedProducts,
       (match) {
         final products = match.group(1) == '1' ? 'new product' : 'new products';
         final colors = match.group(2) == '1' ? 'color' : 'colors';
@@ -623,21 +722,19 @@ String localizeAppText(String text, {String? languageCode}) {
     final noun = count == '1' ? 'sale' : 'sales';
     return '$count Shopee $noun imported successfully.$details';
   }
-  final importedManualSales = RegExp(
-    r'^(\d+) penjualan manual berhasil diimpor\.(.*)$',
-  ).firstMatch(text);
+  final importedManualSales = _reImportedManualSales.firstMatch(text);
   if (importedManualSales != null) {
     final count = importedManualSales.group(1)!;
     final noun = count == '1' ? 'manual sale' : 'manual sales';
     final details = importedManualSales
         .group(2)!
         .replaceAllMapped(
-          RegExp(r' (\d+) produk baru ditambahkan\.'),
+          _reManualNewProducts,
           (match) =>
               ' ${match.group(1)} ${match.group(1) == '1' ? 'new product' : 'new products'} added.',
         )
         .replaceAllMapped(
-          RegExp(r' (\d+) varian baru ditambahkan\.'),
+          _reManualNewVariants,
           (match) =>
               ' ${match.group(1)} ${match.group(1) == '1' ? 'new variant' : 'new variants'} added.',
         )
@@ -646,54 +743,51 @@ String localizeAppText(String text, {String? languageCode}) {
           ' New products have Rp0 COGS; complete the COGS in the catalog.',
         )
         .replaceAllMapped(
-          RegExp(r' (\d+) duplikat dilewati\.'),
+          _reManualDuplicates,
           (match) => ' ${match.group(1)} duplicates skipped.',
         );
     return '$count $noun imported successfully.'
         '$details';
   }
-  final returnedRows = RegExp(
-    r'^(\d+) baris dengan semua qty dikembalikan akan diabaikan\.$',
-  ).firstMatch(text);
+  final returnedRows = _reReturnedRows.firstMatch(text);
   if (returnedRows != null) {
     final noun = returnedRows.group(1) == '1' ? 'row' : 'rows';
     return '${returnedRows.group(1)} $noun with all quantities returned will be skipped.';
   }
-  final materialCount = RegExp(r'^(\d+) bahan · terjual ([\d.,]+) pcs$')
-      .firstMatch(text);
+  final materialCount = _reMaterialCount.firstMatch(text);
   if (materialCount != null) {
     final noun = materialCount.group(1) == '1' ? 'material' : 'materials';
     return '${materialCount.group(1)} $noun · ${materialCount.group(2)} pcs sold';
   }
-  final piecesSold = RegExp(r'^([\d.,]+) pcs terjual$').firstMatch(text);
+  final piecesSold = _rePiecesSold.firstMatch(text);
   if (piecesSold != null) return '${piecesSold.group(1)} pcs sold';
-  final stockCount = RegExp(r'^([\d.,]+) pcs$').firstMatch(text);
+  final stockCount = _reStockCount.firstMatch(text);
   if (stockCount != null) return '${stockCount.group(1)} pcs';
-  final pageCount = RegExp(r'^Halaman (\d+) dari (\d+)$').firstMatch(text);
+  final pageCount = _rePageCount.firstMatch(text);
   if (pageCount != null) {
     return 'Page ${pageCount.group(1)} of ${pageCount.group(2)}';
   }
-  final cogs = RegExp(r'^HPP (.+)$').firstMatch(text);
+  final cogs = _reCogs.firstMatch(text);
   if (cogs != null) return 'COGS ${cogs.group(1)}';
-  final revenue = RegExp(r'^Omzet (.+)$').firstMatch(text);
+  final revenue = _reRevenue.firstMatch(text);
   if (revenue != null) return 'Revenue ${revenue.group(1)}';
-  final sold = RegExp(r'^Penjualan (.+) pcs$').firstMatch(text);
+  final sold = _reSold.firstMatch(text);
   if (sold != null) return 'Sales: ${sold.group(1)} pcs';
-  final progress = RegExp(r'^(\d+)% tercapai$').firstMatch(text);
+  final progress = _reProgress.firstMatch(text);
   if (progress != null) return '${progress.group(1)}% reached';
-  final orderRange = RegExp(r'^(.+) dari (.+)$').firstMatch(text);
+  final orderRange = _reOrderRange.firstMatch(text);
   if (orderRange != null && text.contains('–')) {
     return '${orderRange.group(1)} of ${orderRange.group(2)}';
   }
-  final ownerShare = RegExp(r'^(.+) · ([\d.,]+)%$').firstMatch(text);
+  final ownerShare = _reOwnerShare.firstMatch(text);
   if (ownerShare != null) {
     return '${ownerShare.group(1)} · ${ownerShare.group(2)}%';
   }
-  final paidTotal = RegExp(r'^Total dibayar: (.+)$').firstMatch(text);
+  final paidTotal = _rePaidTotal.firstMatch(text);
   if (paidTotal != null) return 'Total paid: ${paidTotal.group(1)}';
-  final vat = RegExp(r'^Tambahkan PPN (.+)%$').firstMatch(text);
+  final vat = _reVat.firstMatch(text);
   if (vat != null) return 'Add VAT at ${vat.group(1)}%';
-  final expense = RegExp(r'^Biaya (.+)$').firstMatch(text);
+  final expense = _reExpense.firstMatch(text);
   if (expense != null) {
     final name = expense.group(1)!;
     final titleCase = name.isEmpty
@@ -705,36 +799,28 @@ String localizeAppText(String text, {String? languageCode}) {
         _englishText[name.toUpperCase()];
     return '${category ?? 'Other'} expense';
   }
-  final deletedProduct = RegExp(
-    r'^“(.+)” akan dihapus\. Riwayat penjualan produk tetap tersimpan\.$',
-  ).firstMatch(text);
+  final deletedProduct = _reDeletedProduct.firstMatch(text);
   if (deletedProduct != null) {
     return '“${deletedProduct.group(1)}” will be deleted. Its sales history will remain.';
   }
-  final dataLoadError = RegExp(r'^Data tidak bisa dibuka: (.+)$')
-      .firstMatch(text);
+  final dataLoadError = _reDataLoadError.firstMatch(text);
   if (dataLoadError != null) {
     return 'Could not open data: ${dataLoadError.group(1)}';
   }
-  final detailTooltip = RegExp(r'^Klik untuk melihat detail: (.+)$')
-      .firstMatch(text);
+  final detailTooltip = _reDetailTooltip.firstMatch(text);
   if (detailTooltip != null) {
     return 'Click to view details: ${localizeAppText(detailTooltip.group(1)!, languageCode: 'en')}';
   }
-  final removeOwnerTooltip = RegExp(r'^Hapus pemilik (\d+)$').firstMatch(text);
+  final removeOwnerTooltip = _reRemoveOwnerTooltip.firstMatch(text);
   if (removeOwnerTooltip != null) {
     return 'Remove owner ${removeOwnerTooltip.group(1)}';
   }
-  final noRows = RegExp(
-    r'^Tidak ada baris penjualan yang bisa ditambahkan\.([\s\S]*)$',
-  ).firstMatch(text);
+  final noRows = _reNoRows.firstMatch(text);
   if (noRows != null) {
     final details = noRows
         .group(1)!
         .replaceAllMapped(
-          RegExp(
-            r'(\d+) produk baru dan (\d+) warna dari Excel tetap disimpan\. HPP produk baru Rp0; lengkapi di katalog\.',
-          ),
+          _reNoRowsSavedCatalog,
           (match) {
             final products = match.group(1) == '1'
                 ? 'new product'
@@ -744,17 +830,17 @@ String localizeAppText(String text, {String? languageCode}) {
           },
         )
         .replaceAllMapped(
-          RegExp(r'(\d+) pesanan belum ditemukan di laporan saldo\.'),
+          _reNoRowsMissingBalance,
           (match) =>
               '${match.group(1)} orders were not found in the balance report.',
         )
         .replaceAllMapped(
-          RegExp(r'(\d+) pesanan dilewati karena data produk/varian\.'),
+          _reNoRowsSkippedProduct,
           (match) =>
               '${match.group(1)} orders were skipped because product or variant details were missing.',
         )
         .replaceAllMapped(
-          RegExp(r'(\d+) duplikat dilewati\.'),
+          _reNoRowsDuplicates,
           (match) => '${match.group(1)} duplicates were skipped.',
         );
     final translatedDetails = details
@@ -768,37 +854,31 @@ String localizeAppText(String text, {String? languageCode}) {
         .join('\n');
     return 'No sales rows could be added.$translatedDetails';
   }
-  final rate = RegExp(r'^Total persentase (.+)% \(idealnya 100%\)\.$')
-      .firstMatch(text);
+  final rate = _reRate.firstMatch(text);
   if (rate != null) return 'Total share: ${rate.group(1)}% (ideally 100%).';
-  final share = RegExp(
-    r'^Total pembagian (.+)% · (sudah 100%|harus 100% untuk menyimpan)$',
-  ).firstMatch(text);
+  final share = _reShare.firstMatch(text);
   if (share != null) {
     final status = share.group(2) == 'sudah 100%'
         ? 'exactly 100%'
         : 'must equal 100% to save';
     return 'Total share: ${share.group(1)}% · $status';
   }
-  final autoSaveFailure = RegExp(r'^Gagal: (.+)$').firstMatch(text);
+  final autoSaveFailure = _reAutoSaveFailure.firstMatch(text);
   if (autoSaveFailure != null) {
     return 'Error: ${autoSaveFailure.group(1)}';
   }
-  final lastFileUpdate = RegExp(r'^File terakhir diperbarui pukul (.+)$')
-      .firstMatch(text);
+  final lastFileUpdate = _reLastFileUpdate.firstMatch(text);
   if (lastFileUpdate != null) {
     return 'Last file updated at ${lastFileUpdate.group(1)}';
   }
-  final materialDetails = RegExp(r'^Qty (.+) · (.+) · (.+)$').firstMatch(text);
+  final materialDetails = _reMaterialDetails.firstMatch(text);
   if (materialDetails != null) {
     final unit = materialDetails.group(2) == 'Tanpa satuan'
         ? 'No unit'
         : materialDetails.group(2);
     return 'Qty ${materialDetails.group(1)} · $unit · ${materialDetails.group(3)}';
   }
-  final monthlyOrders = RegExp(
-    r'^(\d+) pesanan · ([\d.,]+) pcs(?: · ([▲▼]) ([\d.,]+)% vs bulan lalu)?$',
-  ).firstMatch(text);
+  final monthlyOrders = _reMonthlyOrders.firstMatch(text);
   if (monthlyOrders != null) {
     final noun = monthlyOrders.group(1) == '1' ? 'order' : 'orders';
     final growth = monthlyOrders.group(3) == null
@@ -806,63 +886,49 @@ String localizeAppText(String text, {String? languageCode}) {
         : ' · ${monthlyOrders.group(3)} ${monthlyOrders.group(4)}% vs. last month';
     return '${monthlyOrders.group(1)} $noun · ${monthlyOrders.group(2)} pcs$growth';
   }
-  final margin = RegExp(r'^Margin (.+)%$').firstMatch(text);
+  final margin = _reMargin.firstMatch(text);
   if (margin != null) return 'Profit margin: ${margin.group(1)}%';
-  final revenuePercentage = RegExp(r'^([\d.,]+)% dari omzet$').firstMatch(text);
+  final revenuePercentage = _reRevenuePercentage.firstMatch(text);
   if (revenuePercentage != null) {
     return '${revenuePercentage.group(1)}% of revenue';
   }
-  final revenueTarget = RegExp(r'^Target omzet (.+)$').firstMatch(text);
+  final revenueTarget = _reRevenueTarget.firstMatch(text);
   if (revenueTarget != null) {
     return 'Revenue target · ${localizeAppText(revenueTarget.group(1)!, languageCode: 'en')}';
   }
-  final advertisingVat = RegExp(r'^PPN iklan (.+)%$').firstMatch(text);
+  final advertisingVat = _reAdvertisingVat.firstMatch(text);
   if (advertisingVat != null) {
     return 'Ad VAT ${advertisingVat.group(1)}%';
   }
-  final annualProfit = RegExp(r'^Laba tahunan · (.+)$').firstMatch(text);
+  final annualProfit = _reAnnualProfit.firstMatch(text);
   if (annualProfit != null) {
     return 'Annual profit · ${localizeAppText(annualProfit.group(1)!, languageCode: 'en')}';
   }
-  final salesList = RegExp(r'^Daftar penjualan · (.+)$').firstMatch(text);
+  final salesList = _reSalesList.firstMatch(text);
   if (salesList != null) {
     return 'Sales list · ${localizeAppText(salesList.group(1)!, languageCode: 'en')}';
   }
-  final zakatMonth = RegExp(r'^Zakat mal · (.+)$').firstMatch(text);
-  if (zakatMonth != null) {
-    return 'Zakat · ${localizeAppText(zakatMonth.group(1)!, languageCode: 'en')}';
-  }
-  final period = RegExp(r'^Periode (.+)\.$').firstMatch(text);
+  final period = _rePeriod.firstMatch(text);
   if (period != null) {
     return 'Period ${localizeAppText(period.group(1)!, languageCode: 'en')}.';
   }
-  final rowsPerPage = RegExp(r'^(\d+) baris$').firstMatch(text);
+  final rowsPerPage = _reRowsPerPage.firstMatch(text);
   if (rowsPerPage != null) return '${rowsPerPage.group(1)} rows';
-  final expenseTitle = RegExp(r'^(Tambah|Ubah) (.+)$').firstMatch(text);
-  if (expenseTitle != null) {
-    final verb = expenseTitle.group(1) == 'Tambah' ? 'Add' : 'Edit';
-    final noun = localizeAppText(expenseTitle.group(2)!, languageCode: 'en');
-    return '$verb $noun';
-  }
-  final emptyOwnerName = RegExp(r'^Nama pemilik (\d+) tidak boleh kosong\.$')
-      .firstMatch(text);
+  final emptyOwnerName = _reEmptyOwnerName.firstMatch(text);
   if (emptyOwnerName != null) {
     return 'Owner ${emptyOwnerName.group(1)} needs a name.';
   }
-  final unavailableProduct = RegExp(
-    r'^Produk [“"](.+)[”"] tidak lagi tersedia\.$',
-  ).firstMatch(text);
+  final unavailableProduct = _reUnavailableProduct.firstMatch(text);
   if (unavailableProduct != null) {
     return 'Product “${unavailableProduct.group(1)}” is no longer available.';
   }
-  final unreadableFile = RegExp(r'^Isi berkas "(.+)" tidak terbaca\.$')
-      .firstMatch(text);
+  final unreadableFile = _reUnreadableFile.firstMatch(text);
   if (unreadableFile != null) {
     return 'Could not read the contents of “${unreadableFile.group(1)}”.';
   }
   final localizedImportNotes = text
       .replaceAllMapped(
-        RegExp(r'(\d+) baris dengan semua qty dikembalikan akan diabaikan\.'),
+        _reReturnedRowsInline,
         (match) {
           final noun = match.group(1) == '1' ? 'row' : 'rows';
           return '${match.group(1)} $noun with all quantities returned will be skipped.';
@@ -878,7 +944,7 @@ String localizeAppText(String text, {String? languageCode}) {
 
 String localizeOwnerName(String name, {String? languageCode}) {
   if ((languageCode ?? appLanguageCode.value) != 'en') return name;
-  final generatedName = RegExp(r'^Pemilik (\d+)$').firstMatch(name);
+  final generatedName = _reOwnerGeneratedName.firstMatch(name);
   if (generatedName == null) return name;
   return 'Owner ${generatedName.group(1)}';
 }
@@ -886,31 +952,26 @@ String localizeOwnerName(String name, {String? languageCode}) {
 String localizeShopeeImportDetail(String text, {String? languageCode}) {
   if ((languageCode ?? appLanguageCode.value) != 'en') return text;
 
-  final statusRow = RegExp(r'^Pesanan (.+) · status (.+)\n(.+) · Qty (.+)$')
-      .firstMatch(text);
+  final statusRow = _reShopeeStatusRow.firstMatch(text);
   if (statusRow != null) {
     final status = statusRow.group(2) == '(kosong)'
         ? '(blank)'
         : statusRow.group(2);
     return 'Order ${statusRow.group(1)} · status $status\n${statusRow.group(3)} · Qty ${statusRow.group(4)}';
   }
-  final returnedOrder = RegExp(
-    r'^Pesanan (.+)\n(.+) · Terjual (.+) · Dikembalikan (.+)$',
-  ).firstMatch(text);
+  final returnedOrder = _reShopeeReturnedOrder.firstMatch(text);
   if (returnedOrder != null) {
     return 'Order ${returnedOrder.group(1)}\n${returnedOrder.group(2)} · Sold ${returnedOrder.group(3)} · Returned ${returnedOrder.group(4)}';
   }
-  final invalidRow = RegExp(r'^Baris (\d+): (.+)\.$').firstMatch(text);
+  final invalidRow = _reShopeeInvalidRow.firstMatch(text);
   if (invalidRow != null) {
     final row = invalidRow.group(1);
     final problem = invalidRow.group(2)!;
-    final missingVariant = RegExp(r'^varian "(.+)" belum ada di katalog$')
-        .firstMatch(problem);
+    final missingVariant = _reShopeeMissingVariant.firstMatch(problem);
     if (missingVariant != null) {
       return 'Row $row: variant “${missingVariant.group(1)}” is not in the catalog.';
     }
-    final invalidSku = RegExp(r'^SKU "(.+)" tidak bisa ditambahkan ke katalog$')
-        .firstMatch(problem);
+    final invalidSku = _reShopeeInvalidSku.firstMatch(problem);
     if (invalidSku != null) {
       return 'Row $row: SKU “${invalidSku.group(1)}” could not be added to the catalog.';
     }
@@ -924,9 +985,7 @@ String localizeShopeeImportDetail(String text, {String? languageCode}) {
       return 'Row $row: $translatedProblem.';
     }
   }
-  final invalidSubtotal = RegExp(
-    r'^Pesanan (.+): subtotal produk tidak valid\.$',
-  ).firstMatch(text);
+  final invalidSubtotal = _reShopeeInvalidSubtotal.firstMatch(text);
   if (invalidSubtotal != null) {
     return 'Order ${invalidSubtotal.group(1)}: invalid product subtotal.';
   }
@@ -944,6 +1003,19 @@ String localizeShopeeImportDetail(String text, {String? languageCode}) {
     return lines.join('\n');
   }
   return text;
+}
+
+class AppLanguageScope extends material.InheritedNotifier<material.ValueNotifier<String>> {
+  const AppLanguageScope({
+    super.key,
+    required super.notifier,
+    required super.child,
+  });
+
+  static String? maybeOf(material.BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<AppLanguageScope>()
+      ?.notifier
+      ?.value;
 }
 
 class AppText extends material.StatelessWidget {
@@ -990,11 +1062,15 @@ class AppText extends material.StatelessWidget {
   final bool translate;
 
   @override
-  material.Widget build(material.BuildContext context) =>
-      material.ValueListenableBuilder<String>(
-        valueListenable: appLanguageCode,
-        builder: (context, code, _) => _buildForLanguage(code),
-      );
+  material.Widget build(material.BuildContext context) {
+    if (!translate) return _buildForLanguage(appLanguageCode.value);
+    final scopedCode = AppLanguageScope.maybeOf(context);
+    if (scopedCode != null) return _buildForLanguage(scopedCode);
+    return material.ValueListenableBuilder<String>(
+      valueListenable: appLanguageCode,
+      builder: (context, code, _) => _buildForLanguage(code),
+    );
+  }
 
   material.Widget _buildForLanguage(String code) {
     final renderedText = data == null

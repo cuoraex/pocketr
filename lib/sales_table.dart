@@ -23,10 +23,11 @@ class _SalesTable extends StatefulWidget {
 }
 
 class _SalesTableState extends State<_SalesTable> {
-  static const _actionsColumnWidth = 132.0;
+  static const _actionsColumnWidth = 84.0;
   // Lebar relatif kolom tabel desktop (dipakai header, baris, dan total).
-  static const _flexProduct = 11;
+  static const _flexProduct = 9;
   static const _flexOrder = 8;
+  static const _flexDetails = 9;
   static const _flexColumn = 7;
   static const _pageSizes = [25, 50, 100];
   static const _rowsPerPageMenuDropup = true;
@@ -383,22 +384,22 @@ class _SalesTableState extends State<_SalesTable> {
   @override
   Widget build(BuildContext context) {
     if (sales.isEmpty) return widget.emptyState;
+    final pageCount = (sales.length + _rowsPerPage - 1) ~/ _rowsPerPage;
+    final pageIndex = _pageIndex.clamp(0, pageCount - 1);
+    final startIndex = pageIndex * _rowsPerPage;
+    final pageSales = sales
+        .skip(startIndex)
+        .take(_rowsPerPage)
+        .toList(growable: false);
+    final totalHpp = sales.fold<double>(
+      0,
+      (sum, sale) => sum + sale.qty * sale.hpp,
+    );
+    final totalProfit = total - totalHpp;
     return LayoutBuilder(
       builder: (context, constraints) {
         _schedulePaginationDockSync();
         final compact = constraints.maxWidth < 620;
-        final pageCount = (sales.length + _rowsPerPage - 1) ~/ _rowsPerPage;
-        final pageIndex = _pageIndex.clamp(0, pageCount - 1);
-        final startIndex = pageIndex * _rowsPerPage;
-        final pageSales = sales
-            .skip(startIndex)
-            .take(_rowsPerPage)
-            .toList(growable: false);
-        final totalHpp = sales.fold<double>(
-          0,
-          (sum, sale) => sum + sale.qty * sale.hpp,
-        );
-        final totalProfit = total - totalHpp;
         Widget footerMoney(String text, {Color? color}) => FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerRight,
@@ -452,7 +453,7 @@ class _SalesTableState extends State<_SalesTable> {
                     ),
                     const Spacer(flex: _flexOrder),
                     const Spacer(flex: _flexColumn),
-                    const Spacer(flex: _flexColumn),
+                    const Spacer(flex: _flexDetails),
                     Expanded(
                       flex: _flexColumn,
                       child: footerMoney(formatMoney(total)),
@@ -765,7 +766,7 @@ class _SalesTableState extends State<_SalesTable> {
           ),
         if (!compact)
           const Expanded(
-            flex: _flexColumn,
+            flex: _flexDetails,
             child: AppText(
               'Rincian',
               textAlign: TextAlign.end,
@@ -828,21 +829,16 @@ class _SalesTableState extends State<_SalesTable> {
     final controls = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _PocketRActionButton(
-          icon: null,
-          label: 'Ubah',
-          compact: true,
-          labelOffset: -1,
-          foregroundColor: _blue,
+        _RowIconActionButton(
+          icon: Icons.edit_outlined,
+          tooltip: 'Ubah',
           onPressed: () => onEdit(sale),
         ),
-        const SizedBox(width: 4),
-        _PocketRActionButton(
-          icon: null,
-          label: 'Hapus',
+        const SizedBox(width: 6),
+        _RowIconActionButton(
+          icon: Icons.delete_outline_rounded,
+          tooltip: 'Hapus',
           danger: true,
-          compact: true,
-          labelOffset: -1,
           onPressed: () => onDelete(sale),
         ),
       ],
@@ -875,23 +871,16 @@ class _SalesTableState extends State<_SalesTable> {
       final stackedControls = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _PocketRActionButton(
-            icon: null,
-            label: 'Ubah',
-            compact: true,
-            fixedWidth: 64,
-            labelOffset: -1,
-            foregroundColor: _blue,
+          _RowIconActionButton(
+            icon: Icons.edit_outlined,
+            tooltip: 'Ubah',
             onPressed: () => onEdit(sale),
           ),
           const SizedBox(height: 6),
-          _PocketRActionButton(
-            icon: null,
-            label: 'Hapus',
+          _RowIconActionButton(
+            icon: Icons.delete_outline_rounded,
+            tooltip: 'Hapus',
             danger: true,
-            compact: true,
-            fixedWidth: 64,
-            labelOffset: -1,
             onPressed: () => onDelete(sale),
           ),
         ],
@@ -968,60 +957,66 @@ class _SalesTableState extends State<_SalesTable> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: Row(
-        children: [
-          Expanded(
-            flex: _flexProduct,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 14),
-              child: _name(sale),
-            ),
-          ),
-          Expanded(flex: _flexOrder, child: _orderNumber(orderNoText)),
-          Expanded(
-            flex: _flexColumn,
-            child: AppText(
-              date,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            flex: _flexColumn,
-            child: AppText.raw(
-              details,
-              textAlign: TextAlign.end,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
-          ),
-          Expanded(
-            flex: _flexColumn,
-            child: money(formatMoney(sale.received), _ink),
-          ),
-          Expanded(
-            flex: _flexColumn,
-            child: money(formatMoney(hppTotal), _ink, weight: FontWeight.w600),
-          ),
-          Expanded(
-            flex: _flexColumn,
-            child: money(formatMoney(profit), profitColor),
-          ),
-          SizedBox(
-            width: _actionsColumnWidth,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FittedBox(
-                alignment: Alignment.centerRight,
-                fit: BoxFit.scaleDown,
-                child: controls,
+    return _TableRowHover(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        child: Row(
+          children: [
+            Expanded(
+              flex: _flexProduct,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 14),
+                child: _name(sale),
               ),
             ),
-          ),
-        ],
+            Expanded(flex: _flexOrder, child: _orderNumber(orderNoText)),
+            Expanded(
+              flex: _flexColumn,
+              child: AppText(
+                date,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+            Expanded(
+              flex: _flexDetails,
+              child: AppText.raw(
+                details,
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+            Expanded(
+              flex: _flexColumn,
+              child: money(formatMoney(sale.received), _ink),
+            ),
+            Expanded(
+              flex: _flexColumn,
+              child: money(
+                formatMoney(hppTotal),
+                _muted,
+                weight: FontWeight.w600,
+              ),
+            ),
+            Expanded(
+              flex: _flexColumn,
+              child: money(formatMoney(profit), profitColor),
+            ),
+            SizedBox(
+              width: _actionsColumnWidth,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: FittedBox(
+                  alignment: Alignment.centerRight,
+                  fit: BoxFit.scaleDown,
+                  child: controls,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

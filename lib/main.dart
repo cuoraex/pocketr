@@ -28,6 +28,7 @@ import 'finance_database.dart';
 import 'finance_excel.dart';
 import 'hpp_import.dart';
 import 'hpp_template.dart';
+import 'image_compression.dart';
 import 'import_report_excel.dart';
 import 'local_file_archive.dart';
 import 'manual_sales_import.dart';
@@ -86,7 +87,7 @@ Future<void> main() async {
 const _blue = Color(0xff2f7de1);
 const _appVersion = String.fromEnvironment(
   'FLUTTER_BUILD_NAME',
-  defaultValue: '1.5.2',
+  defaultValue: '1.5.3',
 );
 const _ink = Color(0xff10202c);
 const _muted = Color(0xff52697b);
@@ -461,9 +462,11 @@ class PocketRApp extends StatelessWidget {
   final bool startWithBlankSession;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<String>(
-    valueListenable: appLanguageCode,
-    builder: (context, languageCode, _) => MaterialApp(
+  Widget build(BuildContext context) => AppLanguageScope(
+    notifier: appLanguageCode,
+    child: ValueListenableBuilder<String>(
+      valueListenable: appLanguageCode,
+      builder: (context, languageCode, _) => MaterialApp(
       title: 'PocketR',
       locale: Locale(languageCode),
       localizationsDelegates: const [
@@ -599,6 +602,7 @@ class PocketRApp extends StatelessWidget {
       ),
       home: FinanceHome(startWithBlankSession: startWithBlankSession),
     ),
+    ),
   );
 }
 
@@ -671,6 +675,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
   final _searchController = TextEditingController();
   final _salesScrollController = ScrollController();
   final _productPickerScrollController = ScrollController();
+  String? _lastAutoScrolledProductId;
   final _productSearchController = TextEditingController();
   bool _productSearchOpen = false;
   bool _salesSearchOpen = false;
@@ -1114,7 +1119,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
       if (!await file.exists()) {
         await file.writeAsString(source, flush: true);
       }
-      if (file.readAsStringSync() != source) {
+      if (await file.readAsString() != source) {
         throw FileSystemException(
           'Verifikasi arsip JSON lama gagal.',
           file.path,
@@ -1912,18 +1917,35 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
 
   Future<bool> _backup() async {
     try {
-      final bytes = await _createBackupBytes();
-      if (!mounted) return false;
       final backupFileName =
           _openedBackupFileName ??
           'pocketr-${_backupDateStamp(DateTime.now())}.pcktr';
-      final path = await _saveFileWithExtension(
-        context: context,
-        dialogTitle: localizeAppText('Simpan cadangan PocketR'),
-        fileName: backupFileName,
-        allowedExtensions: ['pcktr'],
-        bytes: bytes,
-      );
+      String? path;
+      Uint8List bytes;
+      if (Platform.isAndroid) {
+        _message('Menyiapkan cadangan PocketR...');
+        bytes = await _createBackupBytes();
+        if (!mounted) return false;
+        path = await _saveFileWithExtension(
+          context: context,
+          dialogTitle: localizeAppText('Simpan cadangan PocketR'),
+          fileName: backupFileName,
+          allowedExtensions: ['pcktr'],
+          bytes: bytes,
+        );
+      } else {
+        path = await _pickSavePath(
+          context: context,
+          dialogTitle: localizeAppText('Simpan cadangan PocketR'),
+          fileName: backupFileName,
+          allowedExtensions: ['pcktr'],
+        );
+        if (path == null) return false;
+        _message('Menyiapkan cadangan PocketR...');
+        bytes = await _createBackupBytes();
+        if (!mounted) return false;
+        await File(path).writeAsBytes(bytes, flush: true);
+      }
       if (path == null) return false;
       _openedBackupFilePath = Platform.isAndroid ? null : path;
       final savedFileName = Platform.isAndroid
@@ -2154,7 +2176,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
 
   Future<Uint8List> _createBackupBytes() async {
     final notesJson = await _readNotesJsonForBackup();
-    return createBackupBytes(_data, notesJson: notesJson);
+    return createBackupBytes(_data, notesJson: notesJson, includeImages: true);
   }
 
   Future<void> _recordRecentBackupPath(String path) async {
@@ -2374,7 +2396,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     final stamp = DateTime.now().microsecondsSinceEpoch;
     final archivedFile = File(p.join(directory.path, '$basename-$stamp.json'));
     await archivedFile.writeAsBytes(bytes, flush: true);
-    final archivedBytes = archivedFile.readAsBytesSync();
+    final archivedBytes = await archivedFile.readAsBytes();
     if (!_bytesEqual(archivedBytes, bytes)) {
       throw FileSystemException(
         'Verifikasi arsip JSON lama gagal.',
@@ -5487,28 +5509,24 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         ),
                         const SizedBox(height: 12),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             _ProfileAvatar(
                               image:
                                   _imageFromData(selectedLogo) ??
                                   _defaultBrandImageProvider,
-                              size: 68,
+                              size: 72,
                               framed: false,
                             ),
-                            const SizedBox(width: 14),
+                            const SizedBox(width: 16),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _ButtonPop(
-                                    intensity: .5,
-                                    child: _FrostedSurface(
-                                      borderRadius: BorderRadius.circular(99),
-                                      tintColor: Colors.white,
-                                      tintOpacity: .48,
-                                      blurSigma: 14,
-                                      shadow: false,
-                                      child: TextButton.icon(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: selectedLogo.isEmpty
+                                    ? _PocketRActionButton(
+                                        icon: Icons.photo_camera_outlined,
+                                        label: 'Pilih logo',
+                                        labelOffset: -1,
                                         onPressed: () async {
                                           try {
                                             final picked =
@@ -5544,12 +5562,18 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                                             final mime = _imageMimeFromName(
                                               file.name,
                                             );
+                                            final compressed =
+                                                compressImageBytes(
+                                                  bytes,
+                                                  mime: mime,
+                                                );
                                             final logo =
-                                                'data:$mime;base64,${base64Encode(bytes)}';
+                                                'data:${compressed.mime};base64,${base64Encode(compressed.bytes)}';
                                             setDialogState(() {
                                               selectedLogo = logo;
-                                              pendingLogoBytes = bytes;
-                                              pendingLogoMime = mime;
+                                              pendingLogoBytes =
+                                                  compressed.bytes;
+                                              pendingLogoMime = compressed.mime;
                                             });
                                           } catch (error) {
                                             _message(
@@ -5558,77 +5582,25 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                                             );
                                           }
                                         },
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: _ink,
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 9,
-                                          ),
-                                          shape: const StadiumBorder(),
-                                          textStyle: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.image_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const AppText(
-                                          'Pilih logo dari komputer',
-                                        ),
+                                      )
+                                    : _PocketRActionButton(
+                                        icon: Icons.delete_outline_rounded,
+                                        label: 'Hapus logo',
+                                        labelOffset: -1,
+                                        danger: true,
+                                        onPressed: () {
+                                          setDialogState(() {
+                                            selectedLogo = '';
+                                            pendingLogoBytes = null;
+                                            pendingLogoMime = null;
+                                          });
+                                        },
                                       ),
-                                    ),
-                                  ),
-                                  if (selectedLogo.isNotEmpty)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 8),
-                                      child: _ButtonPop(
-                                        intensity: .5,
-                                        child: _FrostedSurface(
-                                          borderRadius: BorderRadius.circular(
-                                            99,
-                                          ),
-                                          tintColor: Colors.white,
-                                          tintOpacity: .48,
-                                          blurSigma: 14,
-                                          shadow: false,
-                                          child: TextButton.icon(
-                                            onPressed: () async {
-                                              setDialogState(() {
-                                                selectedLogo = '';
-                                                pendingLogoBytes = null;
-                                                pendingLogoMime = null;
-                                              });
-                                            },
-                                            style: TextButton.styleFrom(
-                                              foregroundColor: _red,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 12,
-                                                    vertical: 9,
-                                                  ),
-                                              shape: const StadiumBorder(),
-                                              textStyle: const TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            icon: const Icon(
-                                              Icons.delete_outline,
-                                              size: 16,
-                                            ),
-                                            label: const AppText('Hapus logo'),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 18),
                         _profileDialogField(
                           business,
                           'Nama bisnis',
@@ -5825,7 +5797,6 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
   Future<void> _showSettings() async {
     final navigator = Navigator.of(context);
     var closeScheduled = false;
-    final backupStatus = ValueNotifier(const _BackupProgressStatus());
     void closeSettings() {
       if (closeScheduled) return;
       closeScheduled = true;
@@ -5906,133 +5877,6 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                       const SizedBox(height: 14),
                       _autoSaveSettingsCard(),
                       const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: .48),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: .78),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const AppText(
-                              'Backup seluruh data',
-                              style: TextStyle(
-                                color: _ink,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            AppText(
-                              'Simpan data, foto profil dan produk, serta berkas impor agar bisa dipulihkan di perangkat lain.',
-                              style: TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                                height: 1.45,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            ValueListenableBuilder<_BackupProgressStatus>(
-                              valueListenable: backupStatus,
-                              builder: (context, status, _) => Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Wrap(
-                                      alignment: WrapAlignment.end,
-                                      spacing: 8,
-                                      runSpacing: 8,
-                                      children: [
-                                        _ImportDialogPill(
-                                          icon: Icons.restore_outlined,
-                                          label: 'Restore Settings',
-                                          labelOffset: -1,
-                                          onPressed: () => unawaited(
-                                            _restore(
-                                              closeSettingsOnSuccess: true,
-                                            ),
-                                          ),
-                                        ),
-                                        _ImportDialogPill(
-                                          icon: Icons.backup_outlined,
-                                          label: 'Backup Settings',
-                                          blue: true,
-                                          labelOffset: -1,
-                                          onPressed: status.isLoading
-                                              ? null
-                                              : () => unawaited(
-                                                  _backupAllData(
-                                                    onStatus:
-                                                        (
-                                                          message, {
-                                                          isError = false,
-                                                          isLoading = false,
-                                                        }) {
-                                                          if (!context
-                                                              .mounted) {
-                                                            return;
-                                                          }
-                                                          backupStatus.value =
-                                                              _BackupProgressStatus(
-                                                                message:
-                                                                    message,
-                                                                isError:
-                                                                    isError,
-                                                                isLoading:
-                                                                    isLoading,
-                                                              );
-                                                        },
-                                                  ),
-                                                ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (status.message.isNotEmpty) ...[
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
-                                      children: [
-                                        if (status.isLoading) ...[
-                                          const SizedBox(
-                                            width: 14,
-                                            height: 14,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: _blue,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                        ],
-                                        Flexible(
-                                          child: AppText(
-                                            status.message,
-                                            style: TextStyle(
-                                              color: status.isError
-                                                  ? _red
-                                                  : const Color(0xff188a53),
-                                              fontSize: 11,
-                                              height: 1.4,
-                                            ),
-                                            textAlign: TextAlign.right,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 14),
                       _resetWarningCard(
                         onReset: () {
                           closeSettings();
@@ -6074,11 +5918,11 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
       transitionDuration: const Duration(milliseconds: 300),
       pageBuilder: (context, animation, secondaryAnimation) => Dialog(
         backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: 960,
-            maxHeight: MediaQuery.sizeOf(context).height * .9,
+            maxHeight: MediaQuery.sizeOf(context).height * .94,
           ),
           child: Focus(
             canRequestFocus: false,
@@ -6124,8 +5968,15 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  Expanded(child: _smoothScroll(child: _aboutPage())),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(
+                        context,
+                      ).copyWith(scrollbars: false),
+                      child: _smoothScroll(child: _aboutPage()),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -6212,126 +6063,12 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
       _openFullPage('Tentang PocketR', (pageContext) => _aboutPage());
 
   Future<void> _showSettingsPage() {
-    final backupStatus = ValueNotifier(const _BackupProgressStatus());
     return _openFullPage('Pengaturan', (pageContext) {
       return Column(
         children: [
           _languageSettingsCard(),
           const SizedBox(height: 14),
           _autoSaveSettingsCard(),
-          const SizedBox(height: 14),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: .48),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: .78)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const AppText(
-                  'Backup seluruh data',
-                  style: TextStyle(
-                    color: _ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                const AppText(
-                  'Simpan data, foto profil dan produk, serta berkas impor agar bisa dipulihkan di perangkat lain.',
-                  style: TextStyle(color: _muted, fontSize: 12, height: 1.45),
-                ),
-                const SizedBox(height: 12),
-                ValueListenableBuilder<_BackupProgressStatus>(
-                  valueListenable: backupStatus,
-                  builder: (context, status, _) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Wrap(
-                          alignment: WrapAlignment.end,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _ImportDialogPill(
-                              icon: Icons.restore_outlined,
-                              label: 'Restore Settings',
-                              labelOffset: -1,
-                              onPressed: () => unawaited(
-                                _restore(closeSettingsOnSuccess: true),
-                              ),
-                            ),
-                            _ImportDialogPill(
-                              icon: Icons.backup_outlined,
-                              label: 'Backup Settings',
-                              blue: true,
-                              labelOffset: -1,
-                              onPressed: status.isLoading
-                                  ? null
-                                  : () => unawaited(
-                                      _backupAllData(
-                                        onStatus:
-                                            (
-                                              message, {
-                                              isError = false,
-                                              isLoading = false,
-                                            }) {
-                                              if (!pageContext.mounted) return;
-                                              backupStatus.value =
-                                                  _BackupProgressStatus(
-                                                    message: message,
-                                                    isError: isError,
-                                                    isLoading: isLoading,
-                                                  );
-                                            },
-                                      ),
-                                    ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (status.message.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            if (status.isLoading) ...[
-                              const SizedBox(
-                                width: 14,
-                                height: 14,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: _blue,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Flexible(
-                              child: AppText(
-                                status.message,
-                                style: TextStyle(
-                                  color: status.isError
-                                      ? _red
-                                      : const Color(0xff188a53),
-                                  fontSize: 11,
-                                  height: 1.4,
-                                ),
-                                textAlign: TextAlign.right,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 14),
           _resetWarningCard(
             onReset: () {
@@ -7249,54 +6986,26 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                                         ),
                                       ),
                                       const SizedBox(width: 4),
-                                      SizedBox(
-                                        width: 35,
-                                        height: 35,
-                                        child: _FrostedSurface(
-                                          borderRadius: BorderRadius.circular(
-                                            99,
-                                          ),
-                                          tintColor: const Color(0xffffe8e6),
-                                          tintOpacity: .9,
-                                          padding: EdgeInsets.zero,
-                                          shadow: false,
-                                          blurSigma: 14,
-                                          child: _PopIconButton(
-                                            tooltip: localizeAppText(
-                                              'Hapus pemilik ${index + 1}',
-                                            ),
-                                            onPressed: () {
-                                              final nameController =
-                                                  nameControllers[index];
-                                              final pctController =
-                                                  pctControllers[index];
-                                              setDialogState(() {
-                                                owners.removeAt(index);
-                                                nameControllers.removeAt(index);
-                                                pctControllers.removeAt(index);
-                                                error = null;
-                                              });
-                                              nameController.dispose();
-                                              pctController.dispose();
-                                            },
-                                            icon: const Icon(
-                                              Icons.close_rounded,
-                                              color: _red,
-                                              size: 17,
-                                            ),
-                                            style: IconButton.styleFrom(
-                                              minimumSize: const Size(35, 35),
-                                              padding: EdgeInsets.zero,
-                                              tapTargetSize:
-                                                  MaterialTapTargetSize
-                                                      .shrinkWrap,
-                                              shape: const CircleBorder(),
-                                              backgroundColor:
-                                                  Colors.transparent,
-                                              overlayColor: Colors.transparent,
-                                            ),
-                                          ),
-                                        ),
+                                      _RowIconActionButton(
+                                        icon: Icons.delete_outline_rounded,
+                                        tooltip: 'Hapus pemilik ${index + 1}',
+                                        danger: true,
+                                        size: 35,
+                                        iconSize: 17,
+                                        onPressed: () {
+                                          final nameController =
+                                              nameControllers[index];
+                                          final pctController =
+                                              pctControllers[index];
+                                          setDialogState(() {
+                                            owners.removeAt(index);
+                                            nameControllers.removeAt(index);
+                                            pctControllers.removeAt(index);
+                                            error = null;
+                                          });
+                                          nameController.dispose();
+                                          pctController.dispose();
+                                        },
                                       ),
                                     ],
                                   ),
@@ -7676,86 +7385,87 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
           padding: const EdgeInsets.all(16),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
-            child: _FrostedSurface(
-              borderRadius: BorderRadius.circular(26),
-              tintColor: _popupTintColor,
-              tintOpacity: _popupTintOpacity,
-              padding: const EdgeInsets.all(24),
-              blurSigma: 18,
-              prominentShadow: true,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: _red.withValues(alpha: .12),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Icon(
-                          Icons.delete_outline,
-                          color: _red,
-                          size: 21,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: AppText(
-                          'Hapus produk?',
-                          style: TextStyle(
-                            color: _ink,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            decoration: TextDecoration.none,
+            child: Material(
+              color: Colors.transparent,
+              child: _FrostedSurface(
+                borderRadius: BorderRadius.circular(26),
+                tintColor: _popupTintColor,
+                tintOpacity: _popupTintOpacity,
+                padding: const EdgeInsets.all(24),
+                blurSigma: 18,
+                prominentShadow: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: _red.withValues(alpha: .12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Icon(
+                            Icons.delete_outline,
+                            color: _red,
+                            size: 21,
                           ),
                         ),
-                      ),
-                      _PopIconButton(
-                        tooltip: localizeAppText('Tutup'),
-                        onPressed: () => Navigator.pop(dialogContext, false),
-                        style: IconButton.styleFrom(
-                          foregroundColor: _muted,
-                          backgroundColor: Colors.white.withValues(alpha: .44),
-                          minimumSize: const Size(32, 32),
-                          padding: EdgeInsets.zero,
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: AppText(
+                            'Hapus produk?',
+                            style: TextStyle(
+                              color: _ink,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                        icon: const Icon(Icons.close, size: 17),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  AppText(
-                    '“${product.name}” akan dihapus. Riwayat penjualan produk tetap tersimpan.',
-                    style: const TextStyle(
-                      color: _muted,
-                      fontSize: 13,
-                      height: 1.5,
-                      decoration: TextDecoration.none,
+                        _PopIconButton(
+                          tooltip: localizeAppText('Tutup'),
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                          style: IconButton.styleFrom(
+                            foregroundColor: _muted,
+                            backgroundColor: Colors.white.withValues(alpha: .44),
+                            minimumSize: const Size(32, 32),
+                            padding: EdgeInsets.zero,
+                          ),
+                          icon: const Icon(Icons.close, size: 17),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      _ImportDialogPill(
-                        label: 'Batal',
-                        labelOffset: 0,
-                        onPressed: () => Navigator.pop(dialogContext, false),
+                    const SizedBox(height: 14),
+                    AppText(
+                      '“${product.name}” akan dihapus. Riwayat penjualan produk tetap tersimpan.',
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 13.5,
+                        height: 1.5,
                       ),
-                      const SizedBox(width: 8),
-                      _ImportDialogPill(
-                        label: 'Hapus',
-                        danger: true,
-                        labelOffset: 0,
-                        onPressed: () => Navigator.pop(dialogContext, true),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 22),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        _ImportDialogPill(
+                          label: 'Batal',
+                          labelOffset: 0,
+                          onPressed: () => Navigator.pop(dialogContext, false),
+                        ),
+                        const SizedBox(width: 8),
+                        _ImportDialogPill(
+                          label: 'Hapus',
+                          danger: true,
+                          labelOffset: 0,
+                          onPressed: () => Navigator.pop(dialogContext, true),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -7805,12 +7515,16 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         throw const FormatException('Isi berkas foto tidak terbaca.');
       }
       final mime = _imageMimeFromName(file.name);
+      final compressed = compressImageBytes(bytes, mime: mime);
       await LocalFileArchive.instance.saveApplicationImage(
         key: 'product:${product.id}',
-        mime: mime,
-        bytes: bytes,
+        mime: compressed.mime,
+        bytes: compressed.bytes,
       );
-      setState(() => product.img = 'data:$mime;base64,${base64Encode(bytes)}');
+      setState(
+        () => product.img =
+            'data:${compressed.mime};base64,${base64Encode(compressed.bytes)}',
+      );
       await _save(rebuild: false);
     } catch (error) {
       _message('Foto produk tidak bisa dibuka: $error', isError: true);
@@ -8148,6 +7862,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         var year = selectedYear;
         var selectedMonth = int.parse(current[1]);
         var yearSlideDirection = 1.0;
+        DateTime? lastYearScroll;
         final pickerAnimation = CurvedAnimation(
           parent: animation,
           curve: Curves.easeOutBack,
@@ -8169,14 +7884,36 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                           maxWidth: 340,
                           maxHeight: screenSize.height * .62,
                         ),
-                        child: _FrostedSurface(
-                          borderRadius: BorderRadius.circular(28),
-                          tintColor: const Color(0xffe8f4fa),
-                          tintOpacity: .98,
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                          blurSigma: 14,
-                          prominentShadow: true,
-                          child: Column(
+                        child: Listener(
+                          onPointerSignal: (event) {
+                            if (event is! PointerScrollEvent) return;
+                            final dy = event.scrollDelta.dy;
+                            if (dy == 0) return;
+                            final now = DateTime.now();
+                            if (lastYearScroll != null &&
+                                now.difference(lastYearScroll!) <
+                                    const Duration(milliseconds: 140)) {
+                              return;
+                            }
+                            lastYearScroll = now;
+                            setDialogState(() {
+                              if (dy > 0) {
+                                year++;
+                                yearSlideDirection = 1;
+                              } else {
+                                year--;
+                                yearSlideDirection = -1;
+                              }
+                            });
+                          },
+                          child: _FrostedSurface(
+                            borderRadius: BorderRadius.circular(28),
+                            tintColor: _popupTintColor,
+                            tintOpacity: _popupTintOpacity,
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                            blurSigma: 14,
+                            prominentShadow: true,
+                            child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               SizedBox(
@@ -8296,6 +8033,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         ),
                       ),
                     ),
+                  ),
                     builder: (context, child) => Opacity(
                       opacity: Platform.isAndroid ? _popupFade(animation) : 1,
                       child: Transform.scale(
@@ -9315,21 +9053,20 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         height: 1.02,
       ),
     );
-    final controls = Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 6,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        if (showLowStockWarning && _hasLowStock) _lowStockWarning(),
-        if (action != null)
-          _SlideUpEntrance(order: _slideUpEntranceOrder, child: action),
-        if (monthStepper)
-          _SlideUpEntrance(
-            order: _slideUpEntranceOrder,
-            child: _monthSelector(),
-          ),
-      ],
+    final controls = _SlideUpEntrance(
+      order: _slideUpEntranceOrder,
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 6,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (showLowStockWarning && _hasLowStock)
+            _lowStockWarning(animate: false),
+          if (action != null) action,
+          if (monthStepper) _monthSelector(),
+        ],
+      ),
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -9502,6 +9239,11 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
             'Margin ${formatNumber(_percent(summary.net, summary.revenue), decimals: 1)}%',
             Icons.trending_up,
             summary.net < 0 ? _red : _green,
+            valueColor: summary.net < 0
+                ? _red
+                : summary.net > 0
+                ? _green
+                : _ink,
           ),
           _Kpi(
             'Total HPP',
@@ -9661,9 +9403,20 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
 
   Widget _ownerShareTile(int index, MonthSummary summary) {
     final owner = _data.owners[index];
-    final key = '$_month:${owner.id}';
-    final isPaid = _data.paid[key] ?? false;
-    final statusColor = isPaid ? _green : _red;
+    final share = summary.net * owner.pct / 100;
+    final isLoss = share < 0;
+    final isProfit = share > 0;
+    final statusColor = isLoss
+        ? _red
+        : isProfit
+        ? _green
+        : const Color(0xffdce7ee);
+    final statusLabel = isLoss
+        ? 'Rugi'
+        : isProfit
+        ? 'Untung'
+        : 'Impas';
+    final statusTextColor = isLoss || isProfit ? Colors.white : _muted;
     Widget ownerText({
       required bool initial,
       required TextStyle style,
@@ -9685,12 +9438,12 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
       },
     );
 
-    return _FrostedSurface(
-      borderRadius: BorderRadius.circular(16),
-      tintColor: const Color(0xffe7f7fd),
-      tintOpacity: .64,
+    return Container(
       padding: const EdgeInsets.fromLTRB(11, 10, 10, 10),
-      shadow: false,
+      decoration: BoxDecoration(
+        color: const Color(0xfff7f9fb).withValues(alpha: .42),
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -9733,9 +9486,13 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: AppText(
-                    formatMoney(summary.net * owner.pct / 100),
-                    style: const TextStyle(
-                      color: _ink,
+                    formatMoney(share),
+                    style: TextStyle(
+                      color: isLoss
+                          ? _red
+                          : isProfit
+                          ? _green
+                          : _ink,
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                     ),
@@ -9743,30 +9500,23 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ),
               ),
               const SizedBox(width: 8),
-              _ButtonPop(
-                child: Material(
-                  key: ValueKey('owner-paid-status-${owner.id}'),
+              DecoratedBox(
+                key: ValueKey('owner-paid-status-${owner.id}'),
+                decoration: BoxDecoration(
                   color: statusColor,
                   borderRadius: BorderRadius.circular(99),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(99),
-                    onTap: () async {
-                      setState(() => _data.paid[key] = !isPaid);
-                      await _save();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      child: AppText(
-                        isPaid ? 'Lunas' : 'Belum',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  child: AppText(
+                    statusLabel,
+                    style: TextStyle(
+                      color: statusTextColor,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -9921,25 +9671,16 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      _ButtonPop(
-                        child: Material(
-                          color: Colors.transparent,
-                          shape: const CircleBorder(),
-                          child: InkWell(
-                            customBorder: const CircleBorder(),
-                            onTap: label.startsWith('Zakat ')
-                                ? _saveZakatPct
-                                : _savePpnPct,
-                            child: const Padding(
-                              padding: EdgeInsets.all(6),
-                              child: Icon(
-                                Icons.edit_outlined,
-                                size: 15,
-                                color: _blue,
-                              ),
-                            ),
-                          ),
-                        ),
+                      _RowIconActionButton(
+                        icon: Icons.edit_outlined,
+                        tooltip: label.startsWith('Zakat ')
+                            ? 'Ubah zakat'
+                            : 'Ubah PPN iklan',
+                        size: 24,
+                        iconSize: 13,
+                        onPressed: label.startsWith('Zakat ')
+                            ? _saveZakatPct
+                            : _savePpnPct,
                       ),
                     ],
                   )
@@ -10210,7 +9951,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                     vertical: 11,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xffa8cfe2).withValues(alpha: .52),
+                    color: _blue.withValues(alpha: .13),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
@@ -10315,7 +10056,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
-            color: const Color(0xffa8cfe2).withValues(alpha: .52),
+            color: _blue.withValues(alpha: .13),
             borderRadius: BorderRadius.circular(14),
           ),
           child: _annualSummaryRow(
@@ -10647,19 +10388,27 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ),
               ),
             ),
-            _PopIconButton(
-              onPressed: () {
-                _searchController.clear();
-                setState(() {
-                  _search = '';
-                  _salesSearchOpen = false;
-                });
-              },
-              icon: const Icon(Icons.close_rounded, size: 16, color: _ink),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(28, 28),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            Tooltip(
+              message: localizeAppText('Tutup pencarian'),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  hoverColor: _ink.withValues(alpha: .08),
+                  onTap: () {
+                    _searchController.clear();
+                    setState(() {
+                      _search = '';
+                      _salesSearchOpen = false;
+                    });
+                  },
+                  child: const SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: Icon(Icons.close_rounded, size: 16, color: _muted),
+                  ),
+                ),
               ),
             ),
           ],
@@ -10839,23 +10588,33 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     const features = <(IconData, String, String)>[
       (
         Icons.insights_outlined,
-        'Ringkasan usaha',
-        'Pantau omzet, pengeluaran, laba bersih, dan performa usaha setiap bulan.',
+        'Ringkasan bulanan & tahunan',
+        'Pantau omzet, laba bersih, grafik harian, dan performa tiap platform.',
       ),
       (
         Icons.shopping_bag_outlined,
-        'Penjualan & HPP',
-        'Catat transaksi dan hitung HPP per produk dengan lebih mudah.',
+        'Penjualan & impor cepat',
+        'Catat transaksi manual atau impor langsung dari laporan Shopee & Excel.',
       ),
       (
         Icons.inventory_2_outlined,
-        'Stok & pengeluaran',
-        'Pantau persediaan dan biaya usaha dalam satu alur.',
+        'HPP & stok per varian',
+        'Hitung modal dari bahan baku & ongkos, lengkap dengan pengingat stok.',
+      ),
+      (
+        Icons.account_balance_wallet_outlined,
+        'Pengeluaran & bagi hasil',
+        'Kelola operasional, iklan, gaji, THR, zakat, dan porsi laba pemilik.',
+      ),
+      (
+        Icons.calculate_outlined,
+        'Kalkulator & catatan',
+        'Hitung cepat dan simpan memo penting langsung tanpa pindah aplikasi.',
       ),
       (
         Icons.phonelink_lock_outlined,
-        'Data tetap di perangkat',
-        'Data disimpan secara lokal. Ekspor ke Excel atau buat cadangan saat dibutuhkan.',
+        'Offline & auto-save',
+        'Data dan foto tersimpan aman di perangkat, siap ekspor Excel & backup.',
       ),
     ];
 
@@ -10913,52 +10672,61 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
       IconData icon, {
       Widget? leading,
       VoidCallback? onTap,
-    }) => Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(15),
-      child: InkWell(
-        onTap: onTap,
+    }) {
+      final card = Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(15),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: .34),
-            borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: Colors.white.withValues(alpha: .4)),
-          ),
-          child: Row(
-            children: [
-              leading ?? Icon(icon, size: 19, color: _blue),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppText(
-                      label,
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 11,
-                        decoration: TextDecoration.none,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(15),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: .34),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: Colors.white.withValues(alpha: .4)),
+            ),
+            child: Row(
+              children: [
+                leading ?? Icon(icon, size: 19, color: _blue),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppText(
+                        label,
+                        style: const TextStyle(
+                          color: _muted,
+                          fontSize: 11,
+                          decoration: TextDecoration.none,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    AppText.raw(
-                      value,
-                      style: const TextStyle(
-                        color: _ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: 3),
+                      AppText.raw(
+                        value,
+                        style: const TextStyle(
+                          color: _ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (onTap != null)
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 19,
+                    color: _muted,
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
+      return onTap == null ? card : _ButtonPop(intensity: .35, child: card);
+    }
 
     Future<void> openSocialProfile(BuildContext dialogContext, Uri uri) async {
       Navigator.of(dialogContext).pop();
@@ -11006,57 +10774,60 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         barrierColor: const Color(0x180f202c),
         builder: (dialogContext) {
           Widget socialLink(String name, String handle, Widget logo, Uri uri) =>
-              Material(
-                color: Colors.white.withValues(alpha: .38),
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
+              _ButtonPop(
+                intensity: .35,
+                child: Material(
+                  color: Colors.white.withValues(alpha: .38),
                   borderRadius: BorderRadius.circular(15),
-                  onTap: () => openSocialProfile(dialogContext, uri),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 13,
-                      vertical: 11,
-                    ),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Padding(
-                            padding: const EdgeInsets.all(2),
-                            child: logo,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: () => openSocialProfile(dialogContext, uri),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 13,
+                        vertical: 11,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            height: 24,
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: logo,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                style: const TextStyle(
-                                  color: _ink,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    color: _ink,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                handle,
-                                style: const TextStyle(
-                                  color: _muted,
-                                  fontSize: 12,
+                                const SizedBox(height: 2),
+                                Text(
+                                  handle,
+                                  style: const TextStyle(
+                                    color: _muted,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        const Icon(
-                          Icons.open_in_new_rounded,
-                          size: 17,
-                          color: _muted,
-                        ),
-                      ],
+                          const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 17,
+                            color: _muted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -11277,58 +11048,61 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ],
               ),
               const SizedBox(height: 10),
-              Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(15),
-                child: InkWell(
-                  onTap: openUpdatePage,
+              _ButtonPop(
+                intensity: .35,
+                child: Material(
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(15),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: .34),
-                      borderRadius: BorderRadius.circular(15),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: .4),
+                  child: InkWell(
+                    onTap: openUpdatePage,
+                    borderRadius: BorderRadius.circular(15),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.system_update_alt_rounded,
-                          size: 20,
-                          color: _blue,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .34),
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: .4),
                         ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              AppText(
-                                'Check for update',
-                                style: TextStyle(
-                                  color: _ink,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              SizedBox(height: 3),
-                              AppText(
-                                'Lihat versi terbaru di GitHub',
-                                style: TextStyle(color: _muted, fontSize: 11),
-                              ),
-                            ],
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.system_update_alt_rounded,
+                            size: 20,
+                            color: _blue,
                           ),
-                        ),
-                        const Icon(
-                          Icons.open_in_new_rounded,
-                          size: 17,
-                          color: _muted,
-                        ),
-                      ],
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                AppText(
+                                  'Check for update',
+                                  style: TextStyle(
+                                    color: _ink,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                SizedBox(height: 3),
+                                AppText(
+                                  'Lihat versi terbaru di GitHub',
+                                  style: TextStyle(color: _muted, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.open_in_new_rounded,
+                            size: 17,
+                            color: _muted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -11358,63 +11132,100 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                   informationSection,
                 ],
               );
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) => Align(
-                alignment: Alignment.center,
-                child: SizedBox(
-                  width: constraints.maxWidth * .5,
-                  child: _glassCard(
-                    padding: EdgeInsets.zero,
-                    cornerRadius: 32,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(32),
-                      child: AspectRatio(
-                        aspectRatio: 2030 / 768,
-                        child: Image.asset(
-                          'assets/images/pocketr_about_banner.png',
-                          fit: BoxFit.cover,
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 87,
+                        height: 87,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _ink.withValues(alpha: .10),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(26),
+                          child: Image.asset(
+                            'assets/images/pocketr_app_icon.png',
+                            fit: BoxFit.cover,
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 20),
+                      Text.rich(
+                        const TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Pocket',
+                              style: TextStyle(color: _ink),
+                            ),
+                            TextSpan(
+                              text: 'R',
+                              style: TextStyle(color: _blue),
+                            ),
+                          ],
+                        ),
+                        style: const TextStyle(
+                          fontSize: 60,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -1.8,
+                          height: 1,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              child: _glassCard(
-                padding: const EdgeInsets.all(20),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppText(
-                      'Kelola keuangan usaha dengan lebih rapi.',
-                      style: TextStyle(
-                        color: _blue,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: _glassCard(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppText(
+                        'Catat, hitung, dan pantau usaha tanpa ribet.',
+                        style: TextStyle(
+                          color: _blue,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    SizedBox(height: 8),
-                    AppText(
-                      'PocketR membantu mencatat penjualan dan pengeluaran, menghitung HPP dan laba, serta memantau stok dan pembagian laba dalam satu aplikasi.',
-                      style: TextStyle(
-                        color: _muted,
-                        fontSize: 13,
-                        height: 1.45,
+                      SizedBox(height: 6),
+                      AppText(
+                        'Penjualan, pengeluaran, HPP, stok, sampai bagi hasil pemilik tersimpan rapi langsung di perangkatmu — tanpa langganan dan tanpa perlu internet.',
+                        style: TextStyle(
+                          color: _muted,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            sections,
-          ],
+              const SizedBox(height: 12),
+              sections,
+            ],
+          ),
         );
       },
     );
@@ -11566,19 +11377,30 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                     onEdit: () => _addExpense(_expenseTab, expense),
                     onDelete: () => _deleteExpense(expense),
                   ),
-                const Divider(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const AppText(
-                      'Total',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    AppText(
-                      formatMoney(total),
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ],
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _blue.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const AppText(
+                        'Total',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      AppText(
+                        formatMoney(total),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -11658,40 +11480,46 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
               onPressed: () => _addProduct(),
               blue: true,
             );
-            final productActions = Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
+            final productActions = Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                _SlideUpEntrance(
-                  order: _slideUpEntranceOrder,
-                  child: _PocketRActionButton(
-                    icon: Icons.upload_file_outlined,
-                    label: 'Impor HPP',
-                    labelOffset: -1,
-                    onPressed: _showHppImportMenu,
-                    blue: true,
-                  ),
+                _PocketRActionButton(
+                  icon: Icons.upload_file_outlined,
+                  label: 'Impor HPP',
+                  labelOffset: -1,
+                  onPressed: _showHppImportMenu,
+                  blue: true,
                 ),
-                if (constraints.maxWidth >= 900)
-                  _SlideUpEntrance(
-                    order: _slideUpEntranceOrder,
-                    child: addButton,
-                  ),
+                if (constraints.maxWidth >= 900) ...[
+                  const SizedBox(width: 8),
+                  addButton,
+                ],
               ],
             );
-            final lowStockWarning = _lowStockWarning();
+            final lowStockWarning = _lowStockWarning(animate: false);
             if (constraints.maxWidth >= 900 &&
                 (!hasLowStock || constraints.maxWidth >= 1100)) {
               return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   tabs,
                   if (showProductAdd || hasLowStock) const Spacer(),
-                  if (hasLowStock) ...[
-                    lowStockWarning,
-                    const SizedBox(width: 8),
-                  ],
-                  if (showProductAdd) productActions,
+                  if (showProductAdd || hasLowStock)
+                    _SlideUpEntrance(
+                      order: _slideUpEntranceOrder,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (hasLowStock) ...[
+                            lowStockWarning,
+                            if (showProductAdd) const SizedBox(width: 8),
+                          ],
+                          if (showProductAdd) productActions,
+                        ],
+                      ),
+                    ),
                 ],
               );
             }
@@ -11701,8 +11529,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 Flexible(child: tabs),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Transform.translate(
-                    offset: const Offset(47, 0),
+                  child: _SlideUpEntrance(
+                    order: _slideUpEntranceOrder,
                     child: Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -11712,11 +11540,18 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         if (hasLowStock) lowStockWarning,
-                        if (showProductAdd) productActions,
+                        if (showProductAdd)
+                          _PocketRActionButton(
+                            icon: Icons.upload_file_outlined,
+                            label: 'Impor HPP',
+                            labelOffset: -1,
+                            onPressed: _showHppImportMenu,
+                            blue: true,
+                          ),
                       ],
-                    ), // Wrap
-                  ), // Transform
-                ), // Expanded
+                    ),
+                  ),
+                ),
               ],
             );
           },
@@ -11753,7 +11588,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
             highlightColor: Colors.transparent,
             onTap: _scrollToStock,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
                 color: _red.withValues(alpha: .09),
                 border: Border.all(color: _red.withValues(alpha: .16)),
@@ -11761,6 +11597,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const Icon(
                     Icons.warning_amber_rounded,
@@ -11774,6 +11611,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                       color: _red,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
+                      height: 1,
                     ),
                   ),
                 ],
@@ -11783,15 +11621,9 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         ),
       ),
     );
-    return SizedBox(
-      height: 40,
-      child: Center(
-        widthFactor: 1,
-        child: animate
-            ? _SlideUpEntrance(order: _slideUpEntranceOrder, child: warning)
-            : warning,
-      ),
-    );
+    return animate
+        ? _SlideUpEntrance(order: _slideUpEntranceOrder, child: warning)
+        : warning;
   }
 
   Future<void> _scrollToStock() async {
@@ -11837,10 +11669,12 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     builder: (context, constraints) {
       final materials = _data.materials
           .where((item) => item.category == MaterialCategory.bahanBaku)
-          .toList();
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       final sewingCosts = _data.materials
           .where((item) => item.category == MaterialCategory.ongkosJahit)
-          .toList();
+          .toList()
+        ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
       final materialCard = _materialCatalogCard(
         title: 'Daftar bahan baku',
         icon: Icons.category_outlined,
@@ -11980,7 +11814,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ? 'Belum ada ongkos'
                 : 'Belum ada bahan baku',
             detail: category == MaterialCategory.ongkosJahit
-                ? 'Tambahkan ongkos jahit untuk dipakai dalam HPP produk.'
+                ? 'Tambahkan ongkos untuk dipakai dalam HPP produk.'
                 : 'Tambahkan kain, resleting, atau komponen produk.',
           )
         : _materialCatalogTable(materials),
@@ -12013,7 +11847,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                     flex: 3,
                     child: AppText(
                       'Satuan',
-                      textAlign: TextAlign.center,
+                      textAlign: TextAlign.end,
                       style: _headerStyle,
                     ),
                   ),
@@ -12021,11 +11855,11 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                   flex: 3,
                   child: AppText(
                     compact ? 'Harga' : 'Harga satuan',
-                    textAlign: TextAlign.center,
+                    textAlign: TextAlign.end,
                     style: _headerStyle,
                   ),
                 ),
-                if (!compact) const SizedBox(width: 128),
+                if (!compact) const SizedBox(width: 84),
               ],
             ),
           ),
@@ -12144,12 +11978,13 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
           }
           final productPanel = _SlideUpEntrance(
             order: _slideUpEntranceOrder,
-            child: _FrostedSurface(
-              borderRadius: BorderRadius.circular(22),
-              tintColor: const Color(0xfff7f9fb),
-              tintOpacity: .48,
-              prominentShadow: true,
-              child: LayoutBuilder(
+            child: RepaintBoundary(
+              child: _FrostedSurface(
+                borderRadius: BorderRadius.circular(22),
+                tintColor: const Color(0xfff7f9fb),
+                tintOpacity: .48,
+                prominentShadow: true,
+                child: LayoutBuilder(
                 builder: (context, panelConstraints) {
                   final sidePanelWidth = (panelConstraints.maxWidth * .24)
                       .clamp(258.0, 360.0)
@@ -12217,32 +12052,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 460),
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Row(
-                                  children: [
-                                    _LiquidIconBadge(
-                                      icon: Icons.inventory_2_outlined,
-                                      size: _desktopCardBadgeSize,
-                                      iconSize: _desktopCardIconSize,
-                                    ),
-                                    SizedBox(width: 9),
-                                    AppText(
-                                      'Edit produk',
-                                      style: TextStyle(
-                                        color: _ink,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                productEditor,
-                              ],
-                            ),
+                            padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+                            child: RepaintBoundary(child: productEditor),
                           ),
                         ),
                       ),
@@ -12280,6 +12091,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                     ],
                   );
                 },
+              ),
               ),
             ),
           );
@@ -12537,16 +12349,24 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ),
               ),
             ),
-            _PopIconButton(
-              onPressed: () => setState(() {
-                _productSearchOpen = false;
-                _productSearchController.clear();
-              }),
-              icon: const Icon(Icons.close_rounded, size: 16, color: _ink),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(28, 28),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            Tooltip(
+              message: localizeAppText('Tutup pencarian'),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  hoverColor: _ink.withValues(alpha: .08),
+                  onTap: () => setState(() {
+                    _productSearchOpen = false;
+                    _productSearchController.clear();
+                  }),
+                  child: const SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: Icon(Icons.close_rounded, size: 16, color: _muted),
+                  ),
+                ),
               ),
             ),
           ],
@@ -12668,13 +12488,15 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         ),
       );
     }
-    const itemHeight = 65.0;
-    const pillHeight = 63.0;
+    const itemHeight = 64.0;
+    const pillHeight = 59.0;
     const bottomShadowSpace = 14.0;
     final selectedIndex = products.indexWhere(
       (product) => product.id == selected?.id,
     );
-    if (selectedIndex >= 0) {
+    final selectedId = selected?.id;
+    if (selectedIndex >= 0 && selectedId != _lastAutoScrolledProductId) {
+      _lastAutoScrolledProductId = selectedId;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !_productPickerScrollController.hasClients) return;
         final position = _productPickerScrollController.position;
@@ -12702,28 +12524,30 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     final visibleHeight =
         (products.length > maxVisible ? maxVisible * itemHeight : listHeight) +
         bottomShadowSpace;
-    final pickerBody = SizedBox(
-      height: listHeight + bottomShadowSpace,
-      child: Stack(
-        children: [
-          if (selectedIndex >= 0)
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 520),
-              curve: Curves.easeInOutCubicEmphasized,
-              top: selectedIndex * itemHeight,
-              left: 0,
-              right: 0,
-              height: pillHeight,
-              child: IgnorePointer(
-                child: _FrostedSurface(
-                  borderRadius: BorderRadius.circular(22),
-                  tintColor: const Color(0xfff2faff),
-                  tintOpacity: .62,
-                  blurSigma: 18,
-                  child: const SizedBox.expand(),
+    final pickerBody = RepaintBoundary(
+      child: SizedBox(
+        height: listHeight + bottomShadowSpace,
+        child: Stack(
+          children: [
+            if (selectedIndex >= 0)
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 520),
+                curve: Curves.easeInOutCubicEmphasized,
+                top: selectedIndex * itemHeight,
+                left: 0,
+                right: 0,
+                height: pillHeight,
+                child: IgnorePointer(
+                  child: _FrostedSurface(
+                    borderRadius: BorderRadius.circular(16),
+                    tintColor: const Color(0xfff2faff),
+                    tintOpacity: .62,
+                    shadowOpacity: .6,
+                    backdropBlur: false,
+                    child: const SizedBox.expand(),
+                  ),
                 ),
               ),
-            ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -12742,45 +12566,90 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         ),
                         child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 18,
-                                  vertical: 7,
+                                  horizontal: 10,
+                                  vertical: 6,
                                 ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          AppText.raw(
-                                            product.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: _ink,
-                                              fontSize: Platform.isAndroid
-                                                  ? 19.5
-                                                  : 18,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                child: Builder(
+                                  builder: (context) {
+                                    final thumb = _productImage(product);
+                                    return Row(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
                                           ),
-                                          AppText(
-                                            'HPP ${formatMoney(_data.productHpp(product))}',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: _muted,
-                                              fontSize: Platform.isAndroid
-                                                  ? 9.5
-                                                  : 11,
+                                          child: Container(
+                                            width: 44,
+                                            height: 44,
+                                            color: Colors.white.withValues(
+                                              alpha: .58,
                                             ),
+                                            child: thumb != null
+                                                ? Image(
+                                                    image: ResizeImage.resizeIfNeeded(
+                                                      96,
+                                                      96,
+                                                      thumb,
+                                                    ),
+                                                    fit: BoxFit.cover,
+                                                    gaplessPlayback: true,
+                                                  )
+                                                : Center(
+                                                    child: AppText(
+                                                      product.name.isEmpty
+                                                          ? '?'
+                                                          : product
+                                                                .name
+                                                                .characters
+                                                                .first
+                                                                .toUpperCase(),
+                                                      style: const TextStyle(
+                                                        color: _muted,
+                                                        fontSize: 15,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ),
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              AppText.raw(
+                                                product.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: _ink,
+                                                  fontSize: Platform.isAndroid
+                                                      ? 17
+                                                      : 16.5,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                              AppText(
+                                                'HPP ${formatMoney(_data.productHpp(product))}',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: _muted,
+                                                  fontSize: Platform.isAndroid
+                                                      ? 11
+                                                      : 12,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             ),
@@ -12791,6 +12660,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ),
               ],
             ),
+      ),
     );
     final picker = ClipRect(
       clipper: const _ProductPickerClipper(),
@@ -12892,7 +12762,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
 
   Widget _productDetailCard(Product product, double sold) {
     const avatarSize = 116.0;
-    final materials = product.materials.map(_data.effectiveMaterial).toList();
+    final materials = product.materials.map(_data.effectiveMaterial).toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final variantValues = switch (_productVariantTab) {
       'ukuran' => product.sizes,
       _ => product.colors,
@@ -12917,40 +12788,27 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         textAlign: TextAlign.left,
                         style: const TextStyle(
                           color: _ink,
-                          fontSize: 25,
+                          fontSize: 30,
                           fontWeight: FontWeight.w800,
-                          letterSpacing: -.4,
+                          letterSpacing: -.5,
                         ),
                       ),
                     ),
-                    SizedBox(width: Platform.isAndroid ? 2 : 3),
-                    _PopIconButton(
-                      tooltip: localizeAppText('Ubah nama'),
+                    SizedBox(width: Platform.isAndroid ? 4 : 6),
+                    _RowIconActionButton(
+                      icon: Icons.edit_outlined,
+                      tooltip: 'Ubah nama',
+                      size: 32,
+                      iconSize: 16,
                       onPressed: () => _addProduct(product),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 32,
-                        minHeight: 32,
-                      ),
-                      style: ButtonStyle(
-                        foregroundColor: WidgetStateProperty.resolveWith(
-                          (states) => states.contains(WidgetState.pressed)
-                              ? _blue
-                              : _ink,
-                        ),
-                        overlayColor: const WidgetStatePropertyAll(
-                          Colors.transparent,
-                        ),
-                      ),
-                      icon: const Icon(Icons.edit_outlined, size: 18),
                     ),
                   ],
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 AppText(
                   '${product.materials.length} bahan · terjual ${formatNumber(sold)} pcs',
                   textAlign: TextAlign.left,
-                  style: const TextStyle(color: _muted, fontSize: 12),
+                  style: const TextStyle(color: _muted, fontSize: 13),
                 ),
               ],
             );
@@ -12958,140 +12816,107 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
               IconData icon,
               String tooltip,
               VoidCallback onTap,
-            ) => Tooltip(
-              message: localizeAppText(tooltip),
-              child: _ButtonPop(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onTap,
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xfff06f68), Color(0xffdc4b45)],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xffdc4b45)
-                                .withValues(alpha: .25),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Icon(icon, size: 18, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
+            ) => _RowIconActionButton(
+              icon: icon,
+              tooltip: tooltip,
+              danger: true,
+              size: 36,
+              iconSize: 17,
+              onPressed: onTap,
             );
+            final photoRadius = BorderRadius.circular(24);
             final photoCircle = Tooltip(
               message: localizeAppText('Lihat foto besar'),
               child: Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
+                color: Colors.white.withValues(alpha: .62),
+                borderRadius: photoRadius,
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => _showProductImage(product),
-                  child: CircleAvatar(
-                    radius: avatarSize / 2,
-                    backgroundColor: Colors.white.withValues(alpha: .62),
-                    backgroundImage: _productImage(product),
+                  child: SizedBox(
+                    width: avatarSize,
+                    height: avatarSize,
                     child: _productImage(product) == null
-                        ? AppText(
-                            product.name.isEmpty
-                                ? '?'
-                                : product.name.characters.first.toUpperCase(),
-                            style: const TextStyle(
-                              color: _blue,
-                              fontSize: 34,
-                              fontWeight: FontWeight.w700,
+                        ? Center(
+                            child: AppText(
+                              product.name.isEmpty
+                                  ? '?'
+                                  : product.name.characters.first.toUpperCase(),
+                              style: const TextStyle(
+                                color: _blue,
+                                fontSize: 32,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           )
-                        : null,
+                        : Image(
+                            image: _productImage(product)!,
+                            fit: BoxFit.cover,
+                          ),
                   ),
                 ),
               ),
             );
-            final photo = Stack(
-              children: [
-                photoCircle,
-                Positioned(
-                  right: 2,
-                  bottom: 2,
-                  child: Tooltip(
-                    message: localizeAppText(
-                      product.img.isEmpty ? 'Pilih gambar' : 'Ganti gambar',
-                    ),
-                    child: _ButtonPop(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _pickProductImage(product),
-                        child: Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xff75bdff), Color(0xff2478e5)],
-                            ),
-                            border: Border.all(color: Colors.white, width: 2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _blue.withValues(alpha: .25),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.photo_camera_outlined,
-                            size: 17,
-                            color: Colors.white,
-                          ),
+            final photo = photoCircle;
+            final deleteActions = _isDesktop
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (product.img.isEmpty)
+                        _PocketRActionButton(
+                          icon: Icons.photo_camera_outlined,
+                          label: 'Pilih foto',
+                          labelOffset: -1,
+                          onPressed: () => _pickProductImage(product),
+                        )
+                      else
+                        _PocketRActionButton(
+                          icon: Icons.hide_image_outlined,
+                          label: 'Hapus foto',
+                          labelOffset: -1,
+                          danger: true,
+                          onPressed: () => _removeProductImage(product),
                         ),
+                      const SizedBox(width: 8),
+                      _PocketRActionButton(
+                        icon: Icons.delete_outline_rounded,
+                        label: 'Hapus produk',
+                        labelOffset: -1,
+                        danger: true,
+                        onPressed: () => _deleteProduct(product),
                       ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-            final deleteActions = SizedBox(
-              height: avatarSize,
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (product.img.isNotEmpty) ...[
-                      deleteCircle(
-                        Icons.hide_image_outlined,
-                        'Hapus gambar',
-                        () => _removeProductImage(product),
-                      ),
-                      const SizedBox(height: 8),
                     ],
-                    deleteCircle(
-                      Icons.delete_outline_rounded,
-                      'Hapus produk',
-                      () => _deleteProduct(product),
-                    ),
-                  ],
-                ),
-              ),
-            );
+                  )
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (product.img.isEmpty)
+                        _RowIconActionButton(
+                          icon: Icons.photo_camera_outlined,
+                          tooltip: 'Pilih foto',
+                          size: 36,
+                          iconSize: 17,
+                          onPressed: () => _pickProductImage(product),
+                        )
+                      else
+                        deleteCircle(
+                          Icons.hide_image_outlined,
+                          'Hapus foto',
+                          () => _removeProductImage(product),
+                        ),
+                      const SizedBox(width: 6),
+                      deleteCircle(
+                        Icons.delete_outline_rounded,
+                        'Hapus produk',
+                        () => _deleteProduct(product),
+                      ),
+                    ],
+                  );
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 photo,
-                const SizedBox(width: 14),
+                const SizedBox(width: 18),
                 Expanded(child: info),
                 const SizedBox(width: 8),
                 deleteActions,
@@ -13106,7 +12931,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
             borderRadius: BorderRadius.circular(20),
             tintColor: const Color(0xfff4fbff),
             tintOpacity: .42,
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 20),
             shadow: false,
             child: SizedBox(
               width: double.infinity,
@@ -13123,29 +12948,24 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                         Widget metric(
                           String label,
                           String value,
-                          String note,
                           Color color, {
                           Widget? trailing,
                         }) => Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            SizedBox(
-                              height: 28,
-                              child: Row(
-                                children: [
-                                  AppText(
-                                    label,
-                                    style: const TextStyle(
-                                      color: _muted,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
+                            AppText(
+                              label,
+                              style: const TextStyle(
+                                color: _muted,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 4),
                             Row(
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Flexible(
                                   child: FittedBox(
@@ -13161,72 +12981,63 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                                     ),
                                   ),
                                 ),
-                                // Ikon pensil di sebelah angka (mis. harga jual).
                                 if (trailing != null) ...[
-                                  const SizedBox(width: 4),
+                                  const SizedBox(width: 8),
                                   trailing,
                                 ],
                               ],
                             ),
-                            const SizedBox(height: 4),
-                            AppText(
-                              note,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 12,
-                              ),
-                            ),
                           ],
                         );
 
-                        final editPrice = _PopIconButton(
-                          tooltip: localizeAppText('Ubah harga jual'),
+                        final editPrice = _RowIconActionButton(
+                          icon: Icons.edit_outlined,
+                          tooltip: 'Ubah harga jual',
+                          size: 28,
+                          iconSize: 15,
                           onPressed: () => _editProductPrice(product),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
-                          ),
-                          style: ButtonStyle(
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            foregroundColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.pressed)
-                                  ? _blue
-                                  : _muted,
-                            ),
-                            overlayColor: const WidgetStatePropertyAll(
-                              Colors.transparent,
-                            ),
-                          ),
-                          icon: const Icon(Icons.edit_outlined, size: 16),
                         );
+
+                        final marginBadge = hasPrice
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (profit < 0 ? _red : _green)
+                                      .withValues(alpha: .12),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: AppText(
+                                  '${formatNumber(margin, decimals: 1)}%',
+                                  style: TextStyle(
+                                    color: profit < 0 ? _red : _green,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              )
+                            : null;
 
                         final divider = Container(
                           width: 1,
-                          height: 70,
+                          height: 52,
                           margin: const EdgeInsets.symmetric(horizontal: 18),
                           color: _ink.withValues(alpha: .1),
                         );
 
                         return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
                             Expanded(
-                              child: metric(
-                                'HPP per pcs',
-                                formatMoney(hpp),
-                                'dari ${product.materials.length} bahan',
-                                _ink,
-                              ),
+                              child: metric('HPP / pcs', formatMoney(hpp), _ink),
                             ),
                             divider,
                             Expanded(
                               child: metric(
                                 'Harga jual',
                                 formatMoney(price),
-                                hasPrice ? 'per pcs' : 'belum diisi',
                                 _ink,
                                 trailing: editPrice,
                               ),
@@ -13234,12 +13045,12 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                             divider,
                             Expanded(
                               child: metric(
-                                'Laba per pcs',
+                                'Laba / pcs',
                                 hasPrice ? formatMoney(profit) : '-',
-                                hasPrice
-                                    ? 'margin ${formatNumber(margin, decimals: 1)}%'
-                                    : 'isi harga jual dulu',
-                                !hasPrice ? _ink : (profit < 0 ? _red : _green),
+                                !hasPrice
+                                    ? _muted
+                                    : (profit < 0 ? _red : _green),
+                                trailing: marginBadge,
                               ),
                             ),
                           ],
@@ -13306,26 +13117,12 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                           ],
                         );
 
-                        final editPrice = _PopIconButton(
-                          tooltip: localizeAppText('Ubah harga jual'),
+                        final editPrice = _RowIconActionButton(
+                          icon: Icons.edit_outlined,
+                          tooltip: 'Ubah harga jual',
+                          size: 26,
+                          iconSize: 13,
                           onPressed: () => _editProductPrice(product),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 22,
-                          ),
-                          style: ButtonStyle(
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            foregroundColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.pressed)
-                                  ? _blue
-                                  : _muted,
-                            ),
-                            overlayColor: const WidgetStatePropertyAll(
-                              Colors.transparent,
-                            ),
-                          ),
-                          icon: const Icon(Icons.edit_outlined, size: 16),
                         );
 
                         return Column(
@@ -13384,7 +13181,6 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
               icon: Icons.add,
               label: 'Tambah $variantType',
               labelOffset: -1,
-              blue: true,
               onPressed: () => _editVariants(product),
             ),
           ],
@@ -13395,7 +13191,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
           selectedValue: _productVariantTab == 'ukuran' ? 'ukuran' : 'warna',
           onSelected: (value) => setState(() => _productVariantTab = value),
         ),
-        const SizedBox(height: 9),
+        const SizedBox(height: 10),
         if (variantValues.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 5),
@@ -13417,25 +13213,25 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                 ),
             ],
           ),
-        const SizedBox(height: 13),
-
-        const SizedBox(height: 13),
+        const SizedBox(height: 14),
         Divider(height: 1, color: _ink.withValues(alpha: .1)),
         const SizedBox(height: 13),
-        Row(
-          children: [
-            _LiquidIconBadge(
-              icon: Icons.sell_outlined,
-              size: Platform.isAndroid
-                  ? _mobileCardBadgeSize
-                  : _desktopCardBadgeSize,
-              iconSize: Platform.isAndroid
-                  ? _mobileCardIconSize
-                  : _desktopCardIconSize,
-            ),
-            const SizedBox(width: 9),
-            Expanded(
-              child: AppText(
+        _ProductMaterialAdder(
+          catalog: _data.materials,
+          header: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _LiquidIconBadge(
+                icon: Icons.sell_outlined,
+                size: Platform.isAndroid
+                    ? _mobileCardBadgeSize
+                    : _desktopCardBadgeSize,
+                iconSize: Platform.isAndroid
+                    ? _mobileCardIconSize
+                    : _desktopCardIconSize,
+              ),
+              const SizedBox(width: 9),
+              AppText(
                 'Rincian bahan baku',
                 style: TextStyle(
                   color: _ink,
@@ -13443,12 +13239,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                   fontSize: Platform.isAndroid ? _mobileCardTitleSize : 17,
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _ProductMaterialAdder(
-          catalog: _data.materials,
+            ],
+          ),
           onAdd: (material) => _saveProductMaterial(product, material),
         ),
         const SizedBox(height: 10),
@@ -13460,25 +13252,43 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
 
   Widget _productVariantPill(String value, {required VoidCallback onRemove}) =>
       Container(
-        padding: const EdgeInsets.only(left: 9, right: 3, top: 3, bottom: 3),
+        padding: const EdgeInsets.only(left: 11, right: 4, top: 4, bottom: 4),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .48),
+          color: Colors.white.withValues(alpha: .52),
           borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: Colors.white.withValues(alpha: .65)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircleAvatar(radius: 3, backgroundColor: _blue),
-            const SizedBox(width: 6),
-            AppText.raw(value, style: const TextStyle(fontSize: 11)),
-            const SizedBox(width: 3),
-            _PopIconButton(
-              onPressed: onRemove,
-              icon: const Icon(Icons.close, size: 13, color: _muted),
-              style: IconButton.styleFrom(
-                minimumSize: const Size(20, 20),
-                padding: EdgeInsets.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            AppText.raw(
+              value,
+              style: const TextStyle(
+                color: _ink,
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Tooltip(
+              message: localizeAppText('Hapus $value'),
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  hoverColor: const Color(0xfffbe7e9),
+                  onTap: onRemove,
+                  child: const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 13,
+                      color: _muted,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
@@ -13562,7 +13372,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                   ),
                 ] else ...[
                   const Expanded(
-                    flex: 6,
+                    flex: 7,
                     child: AppText(
                       'Total HPP',
                       style: TextStyle(fontWeight: FontWeight.w700),
@@ -13572,11 +13382,11 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                     flex: 2,
                     child: AppText(
                       formatMoney(_data.productHpp(product)),
-                      textAlign: TextAlign.center,
+                      textAlign: TextAlign.end,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
-                  const SizedBox(width: 128),
+                  const SizedBox(width: 84),
                 ],
               ],
             ),
@@ -13594,28 +13404,45 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     ),
     child: Row(
       children: [
-        Expanded(
+        const Expanded(
           flex: 3,
-          child: const AppText('Bahan / biaya', style: _headerStyle),
+          child: AppText('Bahan / biaya', style: _headerStyle),
         ),
-        if (!compact)
+        if (!compact) ...[
           const Expanded(
-            flex: 7,
+            flex: 1,
             child: AppText(
-              'Catatan',
+              'Qty',
+              textAlign: TextAlign.end,
+              style: _headerStyle,
+            ),
+          ),
+          const Expanded(
+            flex: 1,
+            child: AppText(
+              'Satuan',
               textAlign: TextAlign.center,
               style: _headerStyle,
             ),
           ),
-        Expanded(
+          const Expanded(
+            flex: 2,
+            child: AppText(
+              'Harga satuan',
+              textAlign: TextAlign.end,
+              style: _headerStyle,
+            ),
+          ),
+        ],
+        const Expanded(
           flex: 2,
           child: AppText(
             'Subtotal',
-            textAlign: compact ? TextAlign.end : TextAlign.center,
+            textAlign: TextAlign.end,
             style: _headerStyle,
           ),
         ),
-        SizedBox(width: compact ? 64 : 128),
+        SizedBox(width: compact ? 64 : 84),
       ],
     ),
   );
@@ -13625,26 +13452,24 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     MaterialCost material,
     bool compact,
   ) {
+    final qtyText = formatNumber(
+      material.qty,
+      decimals: material.qty % 1 == 0 ? 0 : 2,
+    );
+    final unitText = material.unit.isEmpty ? '-' : material.unit;
     final details =
-        'Qty ${formatNumber(material.qty.round())} · '
+        'Qty $qtyText · '
         '${material.unit.isEmpty ? 'Tanpa satuan' : material.unit} · '
         '${formatMoney(material.price)}';
-    final editButton = _PocketRActionButton(
-      icon: null,
-      label: 'Ubah',
-      compact: true,
-      fixedWidth: compact ? 64 : null,
-      labelOffset: -1,
-      foregroundColor: _blue,
+    final editButton = _RowIconActionButton(
+      icon: Icons.edit_outlined,
+      tooltip: 'Ubah',
       onPressed: () => _addProductMaterial(product, material),
     );
-    final deleteButton = _PocketRActionButton(
-      icon: null,
-      label: 'Hapus',
+    final deleteButton = _RowIconActionButton(
+      icon: Icons.delete_outline_rounded,
+      tooltip: 'Hapus',
       danger: true,
-      compact: true,
-      fixedWidth: compact ? 64 : null,
-      labelOffset: -1,
       onPressed: () async {
         if (!await _confirm(
           'Hapus rincian bahan?',
@@ -13671,7 +13496,7 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
     );
     final subtotal = AppText(
       formatMoney(material.subtotal),
-      textAlign: TextAlign.center,
+      textAlign: TextAlign.end,
       style: const TextStyle(fontWeight: FontWeight.w800),
     );
 
@@ -13706,27 +13531,49 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: Row(
-        children: [
-          Expanded(flex: 3, child: _productMaterialName(material.name)),
-          Expanded(
-            flex: 3,
-            child: AppText(
-              details,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: _muted, fontSize: 12),
+    return _TableRowHover(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        child: Row(
+          children: [
+            Expanded(flex: 3, child: _productMaterialName(material.name)),
+            Expanded(
+              flex: 1,
+              child: AppText(
+                qtyText,
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
             ),
-          ),
-          Expanded(flex: 2, child: subtotal),
-          SizedBox(
-            width: 128,
-            child: Align(alignment: Alignment.centerRight, child: controls),
-          ),
-        ],
+            Expanded(
+              flex: 1,
+              child: AppText(
+                unitText,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: AppText(
+                formatMoney(material.price),
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: _muted, fontSize: 12),
+              ),
+            ),
+            Expanded(flex: 2, child: subtotal),
+            SizedBox(
+              width: 84,
+              child: Align(alignment: Alignment.centerRight, child: controls),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -14092,8 +13939,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
                       alignment: Alignment.centerLeft,
                       child: AppText(
                         item.value,
-                        style: const TextStyle(
-                          color: _ink,
+                        style: TextStyle(
+                          color: item.valueColor ?? _ink,
                           fontSize: 21,
                           fontWeight: FontWeight.w800,
                           letterSpacing: -.5,
@@ -14306,7 +14153,8 @@ class _FinanceHomeState extends State<FinanceHome> with WindowListener {
   Color _marketColor(String platform) => switch (platform) {
     'lazada' => const Color(0xff0f146d),
     'shopee' => const Color(0xffee4d2d),
-    'tiktok' => const Color(0xfffe2c55),
+    'tiktok' => const Color(0xff000000),
+    'tokopedia' => const Color(0xff03ac0e),
     'manual' => const Color(0xff0f766e),
     _ => _blue,
   };
@@ -14680,19 +14528,37 @@ Widget _stockDropdown({
                                       height: (options.length * 44.0 + 8)
                                           .clamp(0.0, availableHeight)
                                           .toDouble(),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          for (final option in options)
-                                            _FrostedDropdownOption(
-                                              label: option.$2,
-                                              onTap: () =>
-                                                  Navigator.pop(
+                                      child: Builder(
+                                        builder: (context) {
+                                          final sortedOptions = [...options]
+                                            ..sort((a, b) {
+                                              if (a.$1.isEmpty &&
+                                                  b.$1.isNotEmpty) {
+                                                return -1;
+                                              }
+                                              if (b.$1.isEmpty &&
+                                                  a.$1.isNotEmpty) {
+                                                return 1;
+                                              }
+                                              return a.$2.toLowerCase().compareTo(
+                                                b.$2.toLowerCase(),
+                                              );
+                                            });
+                                          return Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              for (final option
+                                                  in sortedOptions)
+                                                _FrostedDropdownOption(
+                                                  label: option.$2,
+                                                  onTap: () => Navigator.pop(
                                                     dialogContext,
                                                     option.$1,
                                                   ),
-                                            ),
-                                        ],
+                                                ),
+                                            ],
+                                          );
+                                        },
                                       ),
                                     ),
                                   ),

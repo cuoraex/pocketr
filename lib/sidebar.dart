@@ -73,28 +73,56 @@ class _SidebarProfileEditButtonState extends State<_SidebarProfileEditButton> {
 
   @override
   Widget build(BuildContext context) => _ButtonPop(
-    child: Material(
-      color: Colors.transparent,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTapDown: widget.onTapDown,
-        onHighlightChanged: (highlighted) {
-          setState(() => _highlighted = highlighted);
-        },
-        onTap: widget.onPressed,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: Colors.transparent,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            Icons.edit_outlined,
-            size: 18,
-            color: _highlighted ? _blue : _ink,
+    child: SizedBox(
+      width: 28,
+      height: 28,
+      child: ClipOval(
+        child: _windowAwareBlur(
+          sigmaX: 10,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 140),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: _highlighted
+                    ? [
+                        Colors.white.withValues(alpha: .88),
+                        Colors.white.withValues(alpha: .58),
+                      ]
+                    : [
+                        Colors.white.withValues(alpha: .68),
+                        Colors.white.withValues(alpha: .36),
+                      ],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1421425b),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTapDown: widget.onTapDown,
+                onHighlightChanged: (highlighted) {
+                  setState(() => _highlighted = highlighted);
+                },
+                onTap: widget.onPressed,
+                child: const Center(
+                  child: Icon(
+                    Icons.edit_outlined,
+                    size: 15,
+                    color: _blue,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -219,7 +247,7 @@ class _NavItem extends StatelessWidget {
     child: Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(13),
         splashFactory: NoSplash.splashFactory,
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         onTap: onTap,
@@ -238,7 +266,7 @@ class _NavItem extends StatelessWidget {
                 child: AppText(
                   label,
                   style: const TextStyle(fontSize: 13).copyWith(
-                    color: selected ? _ink : _muted,
+                    color: selected ? _blue : _muted,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
@@ -287,7 +315,7 @@ class _NavMenu extends StatelessWidget {
                   right: 0,
                   height: 44,
                   child: _FrostedSurface(
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(13),
                     tintColor: const Color(0xfff2faff),
                     tintOpacity: .62,
                     blurSigma: 18,
@@ -448,7 +476,7 @@ class _SidebarUtilityItem extends StatelessWidget {
                     child: AppText(
                       label,
                       style: TextStyle(
-                        color: hovered ? _ink : _muted,
+                        color: hovered ? _blue : _muted,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),

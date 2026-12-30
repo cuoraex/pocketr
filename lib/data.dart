@@ -548,10 +548,7 @@ class FinanceData {
     final settings = Map<String, dynamic>.from(json['settings'] as Map? ?? {});
     final profile = Map<String, dynamic>.from(json['profile'] as Map? ?? {});
     final profileName = '${profile['name'] ?? ''}'.trim();
-    final businessName =
-        profileName.isEmpty || profileName.toLowerCase() == 'rochinku'
-        ? 'PocketR'
-        : profileName;
+    final businessName = profileName.isEmpty ? 'PocketR' : profileName;
     final ownerJson = settings['owners'] as List?;
     final products = (json['products'] as List? ?? [])
         .whereType<Map>()
@@ -801,37 +798,42 @@ class FinanceData {
       : expense.amount;
 
   MonthSummary summary(String ym) {
-    final monthSales = sales.where((sale) => sale.date.startsWith(ym)).toList();
-    final monthExpenses = expenses.where((expense) => expense.month == ym);
-    final revenue = monthSales.fold<double>(
-      0,
-      (sum, sale) => sum + sale.received,
-    );
-    final hpp = monthSales.fold<double>(
-      0,
-      (sum, sale) => sum + sale.qty * sale.hpp,
-    );
-    final pcs = monthSales.fold<double>(0, (sum, sale) => sum + sale.qty);
-    final orders = monthSales
-        .map((sale) => sale.orderNo.isEmpty ? sale.id : sale.orderNo)
-        .toSet()
-        .length;
-    double categoryTotal(String category) => monthExpenses
-        .where((expense) => expense.category == category)
-        .fold<double>(0, (sum, expense) => sum + expenseTotal(expense));
-    final operations = categoryTotal('operasional');
-    final ads = monthExpenses
-        .where((expense) => expense.category == 'iklan')
-        .fold<double>(0, (sum, expense) => sum + expense.amount);
-    final tax = monthExpenses
-        .where((expense) => expense.category == 'iklan')
-        .fold<double>(
-          0,
-          (sum, expense) => sum + expenseTotal(expense) - expense.amount,
-        );
-    final salary = categoryTotal('gaji');
-    final thr = categoryTotal('thr');
-    final retur = categoryTotal('retur');    
+    var revenue = 0.0;
+    var hpp = 0.0;
+    var pcs = 0.0;
+    final orderKeys = <String>{};
+    for (final sale in sales) {
+      if (!sale.date.startsWith(ym)) continue;
+      revenue += sale.received;
+      hpp += sale.qty * sale.hpp;
+      pcs += sale.qty;
+      orderKeys.add(sale.orderNo.isEmpty ? sale.id : sale.orderNo);
+    }
+
+    var operations = 0.0;
+    var ads = 0.0;
+    var tax = 0.0;
+    var salary = 0.0;
+    var thr = 0.0;
+    var retur = 0.0;
+    for (final expense in expenses) {
+      if (expense.month != ym) continue;
+      final total = expenseTotal(expense);
+      switch (expense.category) {
+        case 'operasional':
+          operations += total;
+        case 'iklan':
+          ads += expense.amount;
+          tax += total - expense.amount;
+        case 'gaji':
+          salary += total;
+        case 'thr':
+          thr += total;
+        case 'retur':
+          retur += total;
+      }
+    }
+
     final preTax =
         revenue - hpp - operations - ads - salary - thr - retur - tax;
     final zakat = (preTax > 0 ? preTax * zakatPct / 100 : 0).roundToDouble();
@@ -839,7 +841,7 @@ class FinanceData {
       revenue: revenue,
       hpp: hpp,
       pcs: pcs,
-      orders: orders,
+      orders: orderKeys.length,
       operations: operations,
       ads: ads,
       ppn: tax,
@@ -848,7 +850,7 @@ class FinanceData {
       preTax: preTax,
       zakat: zakat,
       net: preTax - zakat,
-      retur: retur,      
+      retur: retur,
     );
   }
 }

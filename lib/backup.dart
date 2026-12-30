@@ -19,12 +19,16 @@ String ensureBackupFileExtension(String path) {
 
 /// [notesJson] = isi catatan (sticky notes) dalam bentuk JSON, supaya catatan
 /// ikut tersimpan di dalam berkas cadangan.
-Uint8List createBackupBytes(FinanceData data, {String? notesJson}) =>
-    FinanceSqliteStore.createBackupBytes(
-      data,
-      includeFiles: false,
-      notesJson: notesJson,
-    );
+Uint8List createBackupBytes(
+  FinanceData data, {
+  String? notesJson,
+  bool includeImages = false,
+}) => FinanceSqliteStore.createBackupBytes(
+  data,
+  includeFiles: false,
+  includeImages: includeImages,
+  notesJson: notesJson,
+);
 
 String backupFileNameFromPath(String path) {
   final name = p.basename(path);
@@ -94,7 +98,7 @@ List<ArchivedFile> _readBackupFiles(String databasePath) {
     final rows = database.select('''
       SELECT name, extension, content_type, source, imported_at, size_bytes, bytes
       FROM imported_files
-      WHERE source != 'backup_restore'
+      WHERE source NOT IN ('backup_restore', 'restored_backup')
       ORDER BY id
       ''');
     return [

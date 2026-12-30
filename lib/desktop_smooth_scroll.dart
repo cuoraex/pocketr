@@ -13,18 +13,21 @@ import 'package:flutter/widgets.dart';
 /// [Listener] receives [PointerScrollEvent] before the scrollable's own
 /// discrete jump handler while preserving nested scrollables, scrollbar
 /// dragging, keyboard scrolling, and native trackpad inertia.
+///
+/// Like a web browser, a wheel gesture stays "latched" to the scrollable that
+/// started it: while the user keeps scrolling, nested lists that slide under
+/// the cursor do not steal the wheel until the gesture pauses briefly.
 class DesktopSmoothScroll extends StatefulWidget {
   const DesktopSmoothScroll({
     super.key,
     this.controller,
-    this.smoothingRate = 16.0,
+    this.smoothingRate = 48.0,
     required this.builder,
   });
 
   final ScrollController? controller;
 
   /// Higher values feel snappier; lower values feel softer.
-  /// `16.0` gives ~62ms time constant (~96% settled in ~200ms).
   final double smoothingRate;
 
   final Widget Function(
@@ -40,6 +43,11 @@ class DesktopSmoothScroll extends StatefulWidget {
 
 class _DesktopSmoothScrollState extends State<DesktopSmoothScroll>
     with SingleTickerProviderStateMixin {
+  /// Scrollable that owns the current wheel gesture.
+  static _DesktopSmoothScrollState? _latched;
+  static DateTime? _latchedAt;
+  static const _latchWindow = Duration(milliseconds: 320);
+
   ScrollController? _ownedController;
   late final Ticker _ticker;
   double _targetOffset = 0;
@@ -69,6 +77,10 @@ class _DesktopSmoothScrollState extends State<DesktopSmoothScroll>
 
   @override
   void dispose() {
+    if (identical(_latched, this)) {
+      _latched = null;
+      _latchedAt = null;
+    }
     _stopTicker();
     _ticker.dispose();
     _ownedController?.dispose();
@@ -92,6 +104,55 @@ class _DesktopSmoothScrollState extends State<DesktopSmoothScroll>
     return position;
   }
 
+  double _baseOffset(ScrollPosition position) {
+    final current = position.pixels;
+    final externalJump =
+        _ticker.isActive && (current - _lastAppliedOffset).abs() > 1.0;
+    return (!_ticker.isActive || externalJump) ? current : _targetOffset;
+  }
+
+  /// Whether this scrollable can still move in the direction of [delta].
+  bool _canScroll(double delta) {
+    final position = _activePosition;
+    if (position == null ||
+        position.maxScrollExtent <= position.minScrollExtent) {
+      return false;
+    }
+    final base = _baseOffset(position);
+    final next = (base + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    return (next - base).abs() > 0.01;
+  }
+
+  void _markLatched() {
+    _latched = this;
+    _latchedAt = DateTime.now();
+  }
+
+  void _applyDelta(double delta) {
+    final position = _activePosition;
+    if (position == null) return;
+    _markLatched();
+    final current = position.pixels;
+    _targetOffset = (_baseOffset(position) + delta).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if ((_targetOffset - current).abs() < 0.5) {
+      _lastAppliedOffset = _targetOffset;
+      position.jumpTo(_targetOffset);
+      _stopTicker();
+      return;
+    }
+    _lastAppliedOffset = current;
+    if (!_ticker.isActive) {
+      _lastElapsed = null;
+      _ticker.start();
+    }
+  }
+
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
     if (event.kind != PointerDeviceKind.mouse) return;
@@ -101,52 +162,39 @@ class _DesktopSmoothScrollState extends State<DesktopSmoothScroll>
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed || keyboard.isShiftPressed) return;
 
-    final position = _activePosition;
-    if (position == null ||
-        position.maxScrollExtent <= position.minScrollExtent) {
-      return;
-    }
-
-    final current = position.pixels;
-    final externalJump =
-        _ticker.isActive && (current - _lastAppliedOffset).abs() > 1.0;
-    final baseTarget = (!_ticker.isActive || externalJump)
-        ? current
-        : _targetOffset;
-    final nextTarget = (baseTarget + delta).clamp(
-      position.minScrollExtent,
-      position.maxScrollExtent,
-    );
-
-    if (nextTarget == current && !_ticker.isActive) {
-      return;
-    }
-
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      final activePosition = _activePosition;
-      if (activePosition == null) return;
-      final nowCurrent = activePosition.pixels;
-      final jumped =
-          _ticker.isActive && (nowCurrent - _lastAppliedOffset).abs() > 1.0;
-      final resolvedBase = (!_ticker.isActive || jumped)
-          ? nowCurrent
-          : _targetOffset;
-      _targetOffset = (resolvedBase + delta).clamp(
-        activePosition.minScrollExtent,
-        activePosition.maxScrollExtent,
+    // Keep the wheel gesture on the scrollable that started it.
+    final latched = _latched;
+    final latchedAt = _latchedAt;
+    if (latched != null &&
+        !identical(latched, this) &&
+        latched.mounted &&
+        latchedAt != null &&
+        DateTime.now().difference(latchedAt) < _latchWindow &&
+        latched._canScroll(delta)) {
+      _latchedAt = DateTime.now();
+      GestureBinding.instance.pointerSignalResolver.register(
+        event,
+        (_) => latched._applyDelta(delta),
       );
-      if ((_targetOffset - nowCurrent).abs() < 0.5) {
+      return;
+    }
+
+    if (!_canScroll(delta)) {
+      // At the edge: finish any leftover easing instantly and let the
+      // ancestor scrollable take the wheel without delay.
+      final position = _activePosition;
+      if (position != null && _ticker.isActive) {
         _lastAppliedOffset = _targetOffset;
-        activePosition.jumpTo(_targetOffset);
+        position.jumpTo(_targetOffset);
         _stopTicker();
-        return;
       }
-      _lastAppliedOffset = nowCurrent;
-      if (!_ticker.isActive) {
-        _lastElapsed = null;
-        _ticker.start();
-      }
-    });
+      return;
+    }
+
+    GestureBinding.instance.pointerSignalResolver.register(
+      event,
+      (_) => _applyDelta(delta),
+    );
   }
 
   void _onPointerDown(PointerDownEvent _) {

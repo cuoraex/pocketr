@@ -40,7 +40,10 @@ List<HppImportRow> parseHppWorkbook(List<int> bytes) {
 
   final headerIndex = sheet.rows.indexWhere((row) {
     final headers = row.map((cell) => normalize(cell?.value?.toString() ?? ''));
-    return headers.contains('namaproduk') || headers.contains('productname');
+    return headers.contains('namaproduk') ||
+        headers.contains('productname') ||
+        headers.contains('produk') ||
+        headers.contains('product');
   });
   if (headerIndex < 0) {
     throw const FormatException('Baris judul kolom HPP tidak ditemukan.');

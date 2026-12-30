@@ -38,12 +38,12 @@ class _CalendarHeaderButton extends StatelessWidget {
           }),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
             final hovered = states.contains(WidgetState.hovered);
-            return Colors.white.withValues(alpha: hovered ? .96 : .76);
+            return Colors.white.withValues(alpha: hovered ? .82 : .48);
           }),
           side: WidgetStateProperty.resolveWith((states) {
             final hovered = states.contains(WidgetState.hovered);
             return BorderSide(
-              color: Colors.white.withValues(alpha: hovered ? .98 : .82),
+              color: Colors.white.withValues(alpha: hovered ? .9 : .6),
             );
           }),
         ),
@@ -129,15 +129,17 @@ class _MonthChoicePillState extends State<_MonthChoicePill> {
           decoration: BoxDecoration(
             color: widget.selected
                 ? _blue
-                : Colors.white.withValues(alpha: .62),
+                : Colors.white.withValues(alpha: _hovered ? .68 : .38),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: widget.isCurrentMonth
+              color: widget.selected
                   ? _blue
-                  : widget.selected || _hovered
-                  ? _blue
-                  : Colors.white.withValues(alpha: .9),
-              width: widget.isCurrentMonth ? 2 : 1,
+                  : widget.isCurrentMonth
+                  ? _blue.withValues(alpha: .72)
+                  : _hovered
+                  ? _blue.withValues(alpha: .5)
+                  : Colors.white.withValues(alpha: .55),
+              width: widget.isCurrentMonth && !widget.selected ? 1.5 : 1,
             ),
           ),
           child: Center(
@@ -306,6 +308,15 @@ class _FrostedCalendarDialogState extends State<_FrostedCalendarDialog> {
               shape: const CircleBorder(),
               child: InkWell(
                 customBorder: const CircleBorder(),
+                hoverColor: selected
+                    ? Colors.white.withValues(alpha: .18)
+                    : _blue.withValues(alpha: .14),
+                highlightColor: selected
+                    ? Colors.white.withValues(alpha: .22)
+                    : _blue.withValues(alpha: .18),
+                splashColor: selected
+                    ? Colors.white.withValues(alpha: .24)
+                    : _blue.withValues(alpha: .20),
                 onTap: () => setState(() => _selectedDate = date),
                 child: Center(
                   child: AppText(

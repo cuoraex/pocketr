@@ -24,6 +24,7 @@ void main() {
         'Qty',
         'Satuan',
         'Harga satuan (Rp)',
+        'Harga Jual',
       ],
     );
     final zip = archive.ZipDecoder().decodeBytes(bytes);

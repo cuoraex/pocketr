@@ -75,11 +75,11 @@ class _OperationalExpenseTable extends StatelessWidget {
                     flex: 2,
                     child: AppText(
                       formatMoney(total),
-                      textAlign: TextAlign.center,
+                      textAlign: TextAlign.end,
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
-                  const SizedBox(width: 128),
+                  const SizedBox(width: 84),
                 ],
               ],
             ),
@@ -119,16 +119,16 @@ class _OperationalExpenseTable extends StatelessWidget {
             flex: 2,
             child: AppText(
               'Catatan',
-              textAlign: TextAlign.center,
+              textAlign: TextAlign.end,
               style: _headerStyle,
             ),
           ),
         if (compact) const SizedBox(width: 8),
         Expanded(
           flex: compact ? 1 : 2,
-          child: AppText(
+          child: const AppText(
             'Jumlah',
-            textAlign: compact ? TextAlign.end : TextAlign.center,
+            textAlign: TextAlign.end,
             style: _headerStyle,
           ),
         ),
@@ -136,7 +136,7 @@ class _OperationalExpenseTable extends StatelessWidget {
           const SizedBox(width: 8),
           const SizedBox(width: 64),
         ] else
-          const SizedBox(width: 128),
+          const SizedBox(width: 84),
       ],
     ),
   );
@@ -146,23 +146,16 @@ class _OperationalExpenseTable extends StatelessWidget {
         ? Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _PocketRActionButton(
-                icon: null,
-                label: 'Ubah',
-                compact: true,
-                fixedWidth: 64,
-                labelOffset: -1,
-                foregroundColor: _blue,
+              _RowIconActionButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Ubah',
                 onPressed: () => onEdit(expense),
               ),
               const SizedBox(height: 6),
-              _PocketRActionButton(
-                icon: null,
-                label: 'Hapus',
+              _RowIconActionButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Hapus',
                 danger: true,
-                compact: true,
-                fixedWidth: 64,
-                labelOffset: -1,
                 onPressed: () => onDelete(expense),
               ),
             ],
@@ -170,28 +163,23 @@ class _OperationalExpenseTable extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _PocketRActionButton(
-                icon: null,
-                label: 'Ubah',
-                compact: true,
-                labelOffset: -1,
-                foregroundColor: _blue,
+              _RowIconActionButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Ubah',
                 onPressed: () => onEdit(expense),
               ),
               const SizedBox(width: 6),
-              _PocketRActionButton(
-                icon: null,
-                label: 'Hapus',
+              _RowIconActionButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Hapus',
                 danger: true,
-                compact: true,
-                labelOffset: -1,
                 onPressed: () => onDelete(expense),
               ),
             ],
           );
     final amount = AppText(
       formatMoney(getTotal(expense)),
-      textAlign: compact ? TextAlign.end : TextAlign.center,
+      textAlign: TextAlign.end,
       style: const TextStyle(fontWeight: FontWeight.w800),
     );
     final date = _formatExpenseDate(expense.date);
@@ -245,41 +233,43 @@ class _OperationalExpenseTable extends StatelessWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: Row(
-        children: [
-          Expanded(flex: hasDateColumn ? 3 : 4, child: _name(expense)),
-          if (hasDateColumn)
+    return _TableRowHover(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        child: Row(
+          children: [
+            Expanded(flex: hasDateColumn ? 3 : 4, child: _name(expense)),
+            if (hasDateColumn)
+              Expanded(
+                flex: 2,
+                child: AppText(
+                  date,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: _muted, fontSize: 12),
+                ),
+              ),
             Expanded(
               flex: 2,
-              child: AppText(
-                date,
-                textAlign: TextAlign.center,
+              child: _noteText(
+                expense,
+                textAlign: TextAlign.end,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: _muted, fontSize: 12),
               ),
             ),
-          Expanded(
-            flex: 2,
-            child: _noteText(
-              expense,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            Expanded(flex: 2, child: amount),
+            SizedBox(
+              width: 84,
+              child: FittedBox(
+                alignment: Alignment.centerRight,
+                fit: BoxFit.scaleDown,
+                child: controls,
+              ),
             ),
-          ),
-          Expanded(flex: 2, child: amount),
-          SizedBox(
-            width: 128,
-            child: FittedBox(
-              alignment: Alignment.centerRight,
-              fit: BoxFit.scaleDown,
-              child: controls,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -459,52 +449,40 @@ class _MaterialTile extends StatelessWidget {
     ],
   );
 
-  // Desktop: tombol sejajar ke samping
+  // Desktop: tombol ikon sejajar ke samping
   Widget _controls() => Row(
     mainAxisSize: MainAxisSize.min,
     mainAxisAlignment: MainAxisAlignment.end,
     children: [
-      _PocketRActionButton(
-        icon: null,
-        label: 'Ubah',
-        compact: true,
-        labelOffset: -1,
-        foregroundColor: _blue,
+      _RowIconActionButton(
+        icon: Icons.edit_outlined,
+        tooltip: 'Ubah',
         onPressed: onEdit,
       ),
-      const SizedBox(width: 4),
-      _PocketRActionButton(
-        icon: null,
-        label: 'Hapus',
+      const SizedBox(width: 6),
+      _RowIconActionButton(
+        icon: Icons.delete_outline_rounded,
+        tooltip: 'Hapus',
         danger: true,
-        compact: true,
-        labelOffset: -1,
         onPressed: onDelete,
       ),
     ],
   );
 
-  // HP: tombol ditumpuk, Ubah di atas
+  // HP: tombol ikon ditumpuk, Edit di atas
   Widget _controlsStacked() => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      _PocketRActionButton(
-        icon: null,
-        label: 'Ubah',
-        compact: true,
-        fixedWidth: 64,
-        labelOffset: -1,
-        foregroundColor: _blue,
+      _RowIconActionButton(
+        icon: Icons.edit_outlined,
+        tooltip: 'Ubah',
         onPressed: onEdit,
       ),
       const SizedBox(height: 6),
-      _PocketRActionButton(
-        icon: null,
-        label: 'Hapus',
+      _RowIconActionButton(
+        icon: Icons.delete_outline_rounded,
+        tooltip: 'Hapus',
         danger: true,
-        compact: true,
-        fixedWidth: 64,
-        labelOffset: -1,
         onPressed: onDelete,
       ),
     ],
@@ -514,13 +492,14 @@ class _MaterialTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final unit = AppText.raw(
       '${formatNumber(material.qty)} · ${material.unit.isEmpty ? '—' : material.unit}',
+      textAlign: compact ? TextAlign.start : TextAlign.end,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(color: _muted, fontSize: 12),
     );
     final price = AppText(
       formatMoney(material.price),
-      textAlign: TextAlign.center,
+      textAlign: TextAlign.end,
       style: const TextStyle(fontWeight: FontWeight.w800),
     );
 
@@ -553,15 +532,17 @@ class _MaterialTile extends StatelessWidget {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      child: Row(
-        children: [
-          Expanded(flex: 4, child: _name()),
-          Expanded(flex: 3, child: Center(child: unit)),
-          Expanded(flex: 3, child: price),
-          SizedBox(width: 128, child: _controls()),
-        ],
+    return _TableRowHover(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        child: Row(
+          children: [
+            Expanded(flex: 4, child: _name()),
+            Expanded(flex: 3, child: unit),
+            Expanded(flex: 3, child: price),
+            SizedBox(width: 84, child: _controls()),
+          ],
+        ),
       ),
     );
   }

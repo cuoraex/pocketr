@@ -394,12 +394,12 @@ void main() {
       expect(data.stockOf(product), 6);
     });
 
-    test('uses PocketR instead of the old Rochinku profile default', () {
+    test('keeps a custom profile name including Rochinku', () {
       final data = FinanceData.fromJson({
         'profile': {'name': 'Rochinku'},
       });
 
-      expect(data.businessName, 'PocketR');
+      expect(data.businessName, 'Rochinku');
     });
 
     test('rejects invalid files instead of restoring empty data', () {

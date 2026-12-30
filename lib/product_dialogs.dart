@@ -394,10 +394,15 @@ class _ProductPriceDialogState extends State<_ProductPriceDialog> {
 }
 
 class _ProductMaterialAdder extends StatefulWidget {
-  const _ProductMaterialAdder({required this.catalog, required this.onAdd});
+  const _ProductMaterialAdder({
+    required this.catalog,
+    required this.onAdd,
+    this.header,
+  });
 
   final List<MaterialCost> catalog;
   final Future<void> Function(MaterialCost material) onAdd;
+  final Widget? header;
 
   @override
   State<_ProductMaterialAdder> createState() => _ProductMaterialAdderState();
@@ -571,27 +576,33 @@ class _ProductMaterialAdderState extends State<_ProductMaterialAdder> {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _LiquidGlassTabBar(
-        tabs: const [
-          ('catalog', 'Pilih dari Bahan Baku'),
-          ('manual', 'Tambah manual'),
+  Widget build(BuildContext context) {
+    final tabBar = _LiquidGlassTabBar(
+      tabs: const [
+        ('catalog', 'Pilih dari Bahan Baku'),
+        ('manual', 'Tambah manual'),
+      ],
+      equalWidths: true,
+      selectedValue: _manual ? 'manual' : 'catalog',
+      onSelected: (value) {
+        final isManual = value == 'manual';
+        setState(() => _manual = isManual);
+        if (isManual && shouldUseDesktopWindowMaximized()) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _nameFocusNode.requestFocus();
+          });
+        }
+      },
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.header != null) ...[
+          widget.header!,
+          const SizedBox(height: 8),
         ],
-        equalWidths: true,
-        selectedValue: _manual ? 'manual' : 'catalog',
-        onSelected: (value) {
-          final isManual = value == 'manual';
-          setState(() => _manual = isManual);
-          if (isManual && shouldUseDesktopWindowMaximized()) {
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _nameFocusNode.requestFocus();
-            });
-          }
-        },
-      ),
-      const SizedBox(height: 8),
+        tabBar,
+        const SizedBox(height: 8),
       LayoutBuilder(
         builder: (context, constraints) {
           final canFitManualRow = constraints.maxWidth >= 500;
@@ -755,7 +766,8 @@ class _ProductMaterialAdderState extends State<_ProductMaterialAdder> {
         },
       ),
     ],
-  );
+    );
+  }
 }
 
 class _MaterialDialog extends StatefulWidget {

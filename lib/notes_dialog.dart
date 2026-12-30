@@ -57,11 +57,18 @@ class _NotesDialogState extends State<_NotesDialog> {
     Color(0xffe1d4ff), // ungu
   ];
 
+  static SharedPreferences? _cachedPrefs;
+  static String? _cachedRawJson;
+  static List<_StickyNote>? _cachedNotes;
+
   final _notes = <_StickyNote>[];
   final _controllers = <String, TextEditingController>{};
   Timer? _saveTimer;
   bool _loaded = false;
   String? _focusId;
+
+  Future<SharedPreferences> _preferences() async =>
+      _cachedPrefs ??= await SharedPreferences.getInstance();
 
   @override
   void initState() {
@@ -81,16 +88,45 @@ class _NotesDialogState extends State<_NotesDialog> {
 
   Future<void> _load() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      final prefs = await _preferences();
       final raw = prefs.getString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
-        final decoded = jsonDecode(raw);
-        if (decoded is List) {
-          for (final item in decoded) {
-            final note = _StickyNote.fromJson(item);
-            if (note != null) _notes.add(note);
+        if (raw == _cachedRawJson && _cachedNotes != null) {
+          for (final note in _cachedNotes!) {
+            _notes.add(
+              _StickyNote(
+                id: note.id,
+                title: note.title,
+                text: note.text,
+                colorIndex: note.colorIndex,
+              ),
+            );
+          }
+        } else {
+          final decoded = jsonDecode(raw);
+          if (decoded is List) {
+            final parsed = <_StickyNote>[];
+            for (final item in decoded) {
+              final note = _StickyNote.fromJson(item);
+              if (note != null) {
+                parsed.add(note);
+                _notes.add(
+                  _StickyNote(
+                    id: note.id,
+                    title: note.title,
+                    text: note.text,
+                    colorIndex: note.colorIndex,
+                  ),
+                );
+              }
+            }
+            _cachedRawJson = raw;
+            _cachedNotes = parsed;
           }
         }
+      } else {
+        _cachedRawJson = raw;
+        _cachedNotes = const [];
       }
     } catch (_) {}
     if (!mounted) return;
@@ -100,15 +136,26 @@ class _NotesDialogState extends State<_NotesDialog> {
   // Catatan kosong tidak ikut disimpan
   Future<void> _saveNow() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        _storageKey,
-        jsonEncode([
-          for (final note in _notes)
-            if (note.text.trim().isNotEmpty || note.title.trim().isNotEmpty)
-              note.toJson(),
-        ]),
-      );
+      final prefs = await _preferences();
+      final nonEmpty = [
+        for (final note in _notes)
+          if (note.text.trim().isNotEmpty || note.title.trim().isNotEmpty) note,
+      ];
+      final encoded = jsonEncode([
+        for (final note in nonEmpty) note.toJson(),
+      ]);
+      if (encoded == _cachedRawJson) return;
+      await prefs.setString(_storageKey, encoded);
+      _cachedRawJson = encoded;
+      _cachedNotes = [
+        for (final note in nonEmpty)
+          _StickyNote(
+            id: note.id,
+            title: note.title,
+            text: note.text,
+            colorIndex: note.colorIndex,
+          ),
+      ];
     } catch (_) {}
   }
 
@@ -334,19 +381,13 @@ class _NotesDialogState extends State<_NotesDialog> {
                       ),
                     ),
                   const Spacer(),
-                  _ButtonPop(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => _deleteNote(note),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
-                        child: Icon(
-                          Icons.delete_outline,
-                          size: 18,
-                          color: _muted,
-                        ),
-                      ),
-                    ),
+                  _RowIconActionButton(
+                    icon: Icons.delete_outline_rounded,
+                    tooltip: 'Hapus',
+                    danger: true,
+                    size: 28,
+                    iconSize: 16,
+                    onPressed: () => _deleteNote(note),
                   ),
                 ],
               ),

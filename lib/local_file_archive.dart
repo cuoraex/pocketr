@@ -161,7 +161,7 @@ class LocalFileArchive {
     final rows = database.select('''
       SELECT id, name, extension, content_type, source, imported_at, size_bytes, bytes
       FROM imported_files
-      ${includeRestoredBackups ? '' : "WHERE source != 'backup_restore'"}
+      ${includeRestoredBackups ? '' : "WHERE source NOT IN ('backup_restore', 'restored_backup')"}
       ORDER BY id
       ''');
     return [
@@ -193,7 +193,11 @@ class LocalFileArchive {
     final statement = database.prepare('''
       INSERT INTO imported_files
         (name, extension, content_type, source, imported_at, size_bytes, bytes)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      SELECT ?, ?, ?, ?, ?, ?, ?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM imported_files
+        WHERE name = ? AND imported_at = ? AND size_bytes = ?
+      )
       ''');
     try {
       for (final file in files) {
@@ -205,6 +209,9 @@ class LocalFileArchive {
           file.importedAt,
           file.bytes.length,
           file.bytes,
+          file.name,
+          file.importedAt,
+          file.bytes.length,
         ]);
       }
       database.execute('COMMIT');

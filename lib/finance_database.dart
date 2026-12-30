@@ -244,8 +244,10 @@ class FinanceSqliteStore {
     FinanceData data, {
     List<ArchivedFile> files = const [],
     required bool includeFiles,
+    bool? includeImages,
     String? notesJson,
   }) {
+    final shouldIncludeImages = includeImages ?? includeFiles;
     final tempDirectory = Directory.systemTemp.createTempSync(
       'pocketr-sqlite-backup-',
     );
@@ -254,7 +256,7 @@ class FinanceSqliteStore {
     final database = sqlite3.open(databasePath);
     try {
       _createSchema(database);
-      _writeData(database, data, includeImages: includeFiles);
+      _writeData(database, data, includeImages: shouldIncludeImages);
       if (includeFiles) _writeArchivedFiles(database, files);
       if (notesJson != null && notesJson.trim().isNotEmpty) {
         database.execute(
@@ -458,8 +460,15 @@ class FinanceSqliteStore {
     bool includeImages = false,
   }) {
     database.execute('BEGIN IMMEDIATE');
+    final statements = <PreparedStatement>[];
+    PreparedStatement prepare(String sql) {
+      final statement = database.prepare(sql);
+      statements.add(statement);
+      return statement;
+    }
+
     try {
-      for (final table in [
+      for (final table in const [
         'app_settings',
         'products',
         'product_materials',
@@ -474,6 +483,10 @@ class FinanceSqliteStore {
       ]) {
         database.execute('DELETE FROM $table');
       }
+
+      final insertSetting = prepare(
+        'INSERT INTO app_settings (key, value) VALUES (?, ?)',
+      );
       final settings = <String, Object?>{
         'businessName': data.businessName,
         'tagline': data.tagline,
@@ -484,90 +497,48 @@ class FinanceSqliteStore {
         if (includeImages && data.logo.isNotEmpty) 'logo': data.logo,
       };
       for (final entry in settings.entries) {
-        database.execute(
-          'INSERT INTO app_settings (key, value) VALUES (?, ?)',
-          [entry.key, entry.value],
-        );
+        insertSetting.execute([entry.key, entry.value]);
       }
+
+      final insertProduct = prepare(
+        '''
+        INSERT INTO products (id, name, image, has_stock, price)
+        VALUES (?, ?, ?, ?, ?)
+        ''',
+      );
+      final insertProductMaterial = prepare(
+        '''
+        INSERT INTO product_materials
+          (product_id, position, id, name, qty, unit, price, ref, category)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+      );
+      final insertProductAttribute = prepare(
+        '''
+        INSERT INTO product_attributes (product_id, kind, position, value)
+        VALUES (?, ?, ?, ?)
+        ''',
+      );
+      final insertStockEntry = prepare(
+        '''
+        INSERT INTO stock_entries
+          (product_id, position, id, date, qty, note, color)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+      );
       for (final product in data.products) {
-        database.execute(
-          '''
-          INSERT INTO products (id, name, image, has_stock, price)
-          VALUES (?, ?, ?, ?, ?)
-          ''',
-          [
-            product.id,
-            product.name,
-            includeImages ? product.img : '',
-            product.stock == null ? 0 : 1,
-            product.price.round(),
-          ],
-        );
+        insertProduct.execute([
+          product.id,
+          product.name,
+          includeImages ? product.img : '',
+          product.stock == null ? 0 : 1,
+          product.price.round(),
+        ]);
         for (var index = 0; index < product.materials.length; index++) {
           final material = product.materials[index];
-          database.execute(
-            '''
-            INSERT INTO product_materials
-              (product_id, position, id, name, qty, unit, price, ref, category)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''',
-            [
-              product.id,
-              index,
-              material.id,
-              material.name,
-              material.qty,
-              material.unit,
-              material.price.round(),
-              material.ref,
-              material.category.name,
-            ],
-          );
-        }
-        for (final (kind, values) in [
-          ('color', product.colors),
-          ('size', product.sizes),
-          ('variant', product.variants),
-        ]) {
-          for (var index = 0; index < values.length; index++) {
-            database.execute(
-              '''
-              INSERT INTO product_attributes (product_id, kind, position, value)
-              VALUES (?, ?, ?, ?)
-              ''',
-              [product.id, kind, index, values[index]],
-            );
-          }
-        }
-        if (product.stock case final stock?) {
-          for (var index = 0; index < stock.log.length; index++) {
-            final entry = stock.log[index];
-            database.execute(
-              '''
-              INSERT INTO stock_entries
-                (product_id, position, id, date, qty, note, color)
-              VALUES (?, ?, ?, ?, ?, ?, ?)
-              ''',
-              [
-                product.id,
-                index,
-                entry.id,
-                entry.date,
-                entry.qty,
-                entry.note,
-                entry.color,
-              ],
-            );
-          }
-        }
-      }
-      for (final material in data.materials) {
-        database.execute(
-          '''
-          INSERT INTO materials (id, name, qty, unit, price, ref, category)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
-          ''',
-          [
+          insertProductMaterial.execute([
+            product.id,
+            index,
             material.id,
             material.name,
             material.qty,
@@ -575,78 +546,132 @@ class FinanceSqliteStore {
             material.price.round(),
             material.ref,
             material.category.name,
-          ],
-        );
+          ]);
+        }
+        for (final (kind, values) in [
+          ('color', product.colors),
+          ('size', product.sizes),
+          ('variant', product.variants),
+        ]) {
+          for (var index = 0; index < values.length; index++) {
+            insertProductAttribute.execute([
+              product.id,
+              kind,
+              index,
+              values[index],
+            ]);
+          }
+        }
+        if (product.stock case final stock?) {
+          for (var index = 0; index < stock.log.length; index++) {
+            final entry = stock.log[index];
+            insertStockEntry.execute([
+              product.id,
+              index,
+              entry.id,
+              entry.date,
+              entry.qty,
+              entry.note,
+              entry.color,
+            ]);
+          }
+        }
       }
-      for (final sale in data.sales) {
-        database.execute(
-          '''
-          INSERT INTO sales
-            (id, date, platform, product_id, product_name, qty, order_no,
-             received, hpp, color, size, other)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ''',
-          [
-            sale.id,
-            sale.date,
-            sale.platform,
-            sale.productId,
-            sale.productName,
-            sale.qty,
-            sale.orderNo,
-            sale.received.round(),
-            sale.hpp.round(),
-            sale.color,
-            sale.size,
-            sale.other,
-          ],
-        );
-      }
-      for (final expense in data.expenses) {
-        database.execute(
-          '''
-          INSERT INTO expenses
-            (id, month, category, name, date, amount, note, platform,
-             product_id, product_name, ppn)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ''',
-          [
-            expense.id,
-            expense.month,
-            expense.category,
-            expense.name,
-            expense.date,
-            expense.amount.round(),
-            expense.note,
-            expense.platform,
-            expense.productId,
-            expense.productName,
-            expense.ppn ? 1 : 0,
-          ],
-        );
-      }
-      for (final owner in data.owners) {
-        database.execute(
-          'INSERT INTO owners (id, name, pct) VALUES (?, ?, ?)',
-          [owner.id, owner.name, owner.pct],
-        );
-      }
-      for (final entry in data.paid.entries) {
-        database.execute('INSERT INTO paid (key, value) VALUES (?, ?)', [
-          entry.key,
-          entry.value ? 1 : 0,
+
+      final insertMaterial = prepare(
+        '''
+        INSERT INTO materials (id, name, qty, unit, price, ref, category)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''',
+      );
+      for (final material in data.materials) {
+        insertMaterial.execute([
+          material.id,
+          material.name,
+          material.qty,
+          material.unit,
+          material.price.round(),
+          material.ref,
+          material.category.name,
         ]);
       }
-      for (final entry in data.shopeeProductMappings.entries) {
-        database.execute(
-          'INSERT INTO shopee_product_mappings (key, value) VALUES (?, ?)',
-          [entry.key, entry.value],
-        );
+
+      final insertSale = prepare(
+        '''
+        INSERT INTO sales
+          (id, date, platform, product_id, product_name, qty, order_no,
+           received, hpp, color, size, other)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+      );
+      for (final sale in data.sales) {
+        insertSale.execute([
+          sale.id,
+          sale.date,
+          sale.platform,
+          sale.productId,
+          sale.productName,
+          sale.qty,
+          sale.orderNo,
+          sale.received.round(),
+          sale.hpp.round(),
+          sale.color,
+          sale.size,
+          sale.other,
+        ]);
       }
+
+      final insertExpense = prepare(
+        '''
+        INSERT INTO expenses
+          (id, month, category, name, date, amount, note, platform,
+           product_id, product_name, ppn)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ''',
+      );
+      for (final expense in data.expenses) {
+        insertExpense.execute([
+          expense.id,
+          expense.month,
+          expense.category,
+          expense.name,
+          expense.date,
+          expense.amount.round(),
+          expense.note,
+          expense.platform,
+          expense.productId,
+          expense.productName,
+          expense.ppn ? 1 : 0,
+        ]);
+      }
+
+      final insertOwner = prepare(
+        'INSERT INTO owners (id, name, pct) VALUES (?, ?, ?)',
+      );
+      for (final owner in data.owners) {
+        insertOwner.execute([owner.id, owner.name, owner.pct]);
+      }
+
+      final insertPaid = prepare('INSERT INTO paid (key, value) VALUES (?, ?)');
+      for (final entry in data.paid.entries) {
+        insertPaid.execute([entry.key, entry.value ? 1 : 0]);
+      }
+
+      final insertMapping = prepare(
+        'INSERT INTO shopee_product_mappings (key, value) VALUES (?, ?)',
+      );
+      for (final entry in data.shopeeProductMappings.entries) {
+        insertMapping.execute([entry.key, entry.value]);
+      }
+
       database.execute('COMMIT');
     } catch (_) {
       database.execute('ROLLBACK');
       rethrow;
+    } finally {
+      for (final statement in statements) {
+        statement.close();
+      }
     }
   }
 
