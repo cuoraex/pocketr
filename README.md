@@ -5,6 +5,13 @@ Aplikasi pencatatan keuangan usaha berbasis Flutter untuk **Windows** dan **Andr
 [![App version v1.5.3](https://img.shields.io/badge/App-v1.5.3-2ea44f?style=for-the-badge&logo=github)](https://github.com/cuoraex/pocketr/releases)
 [![Downloads](https://img.shields.io/github/downloads/cuoraex/pocketr/total?style=for-the-badge&label=Downloads&cacheSeconds=300)](https://github.com/cuoraex/pocketr/releases/latest)
 
+## Cara Download
+
+1. Buka halaman rilis terbaru: <https://github.com/cuoraex/pocketr/releases/latest>
+2. Pilih file sesuai perangkat:
+   - **Windows (PC):** unduh file **`.exe`**, lalu jalankan untuk memasang aplikasi.
+   - **Android (HP):** unduh file **`.apk`**, lalu buka untuk memasang (izinkan *instal dari sumber tidak dikenal* jika diminta).
+
 ## Donasi
 
 - Tako: <https://tako.id/Cuoraex>
